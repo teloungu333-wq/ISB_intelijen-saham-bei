@@ -1,0 +1,39 @@
+name: Pemantau Berita Ekonomi 24 Jam
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil Kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instal Library
+        run: pip install feedparser requests google-generativeai
+
+      - name: Jalankan Otak AI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python bot.py
+
+      - name: Simpan Memori Anti-Duplikat
+        run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Intelijen Bot"
+          git add riwayat.txt
+          git commit -m "Update riwayat berita" || exit 0
+          git push
