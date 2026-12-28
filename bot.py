@@ -11,10 +11,10 @@ CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 FILE_RIWAYAT = "riwayat.txt"
 
 RSS_FEEDS = [
-    "https://" + "www." + "cnbcindonesia.com",
-    "https://" + "rss." + "kontan.co.id/news/investasi",
-    "https://" + "rss." + "kontan.co.id/news/keuangan",
-    "https://" + "www." + "antaranews.com"
+    "https://" + "cnbcindonesia.com" + "/market/rss",
+    "https://" + "rss.kontan.co.id" + "/news/investasi",
+    "https://" + "rss.kontan.co.id" + "/news/keuangan",
+    "https://" + "antaranews.com" + "/rss/ekonomi.xml"
 ]
 
 SYSTEM_PROMPT = """
@@ -61,7 +61,7 @@ def ambil_isi_artikel(url):
         return ""
 
 def kirim_telegram(pesan):
-    base_tg = "https://" + "api." + "telegram.org/bot"
+    base_tg = "https://" + "api.telegram.org" + "/bot"
     url = f"{base_tg}{TELEGRAM_TOKEN}/sendMessage"
     payload = {
         "chat_id": CHAT_ID,
