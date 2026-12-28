@@ -72,7 +72,7 @@ def kirim_telegram(pesan):
 def proses_berita():
     riwayat = muat_riwayat()
     model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
+        model_name="gemini-3.5-flash-lite",
         system_instruction=SYSTEM_PROMPT
     )
     
