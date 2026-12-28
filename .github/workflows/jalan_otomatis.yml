@@ -33,7 +33,7 @@ jobs:
       - name: Simpan Memori Anti-Duplikat
         run: |
           git config --local user.email "bot@github.com"
-          git config --local user.name "Intelijen Bot"
+          git config --local user.name "Bot Intelijen"
           git add riwayat.txt
-          git commit -m "Update riwayat berita" || exit 0
+          git commit -m "Perbarui riwayat berita" || exit 0
           git push
