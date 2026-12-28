@@ -7,31 +7,31 @@ import google.generativeai as genai
 
 genai.configure(api_key=os.environ["GEMINI_API_KEY"])
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+ID_CHAT = os.environ["TELEGRAM_CHAT_ID"]
 FILE_RIWAYAT = "riwayat.txt"
 
 RSS_FEEDS = [
-    "https://" + "cnbcindonesia.com" + "/market/rss",
-    "https://" + "rss.kontan.co.id" + "/news/investasi",
-    "https://" + "rss.kontan.co.id" + "/news/keuangan",
-    "https://" + "antaranews.com" + "/rss/ekonomi.xml"
+    "https://cnbcindonesia.com",
+    "https://kontan.co.id",
+    "https://kontan.co.id",
+    "https://antaranews.com"
 ]
 
-SYSTEM_PROMPT = """
+PROMPT_SISTEM = """
 PERAN & GAYA BERPIKIR:
-Kamu adalah analis pasar modal independen dan penerjemah kebijakan/aksi korporasi untuk Bursa Efek Indonesia (BEI) dengan pola pikir tajam, skeptis, blak-blakan, dan berpihak pada perlindungan investor ritel (mirip gaya analisis fundamental praktis Bennix).
+Kamu adalah analis pasar modal independen dan penerjemah kebijakan/aksi korporasi untuk Bursa Efek Indonesia (BEI) dengan gaya tajam, lugas, dan tanpa basa-basi.
 
 PRINSIP ANALISIS WAJIB:
 1. JANGAN PERCAYA JUDUL MANIS / BAHASA HUMAS: Bongkar bahasa diplomatis korporasi atau pemerintah menjadi fakta telanjang.
-2. IKUTI ALIRAN UANG (FOLLOW THE MONEY): Selalu tanya "Siapa yang sebenarnya dapat uang tunai dan siapa yang menanggung beban/risikonya?"
-3. DETEKSI JEBAKAN RITEL: Waspadai potensi dilusi saham (Right Issue/Private Placement tanpa ekspansi jelas), utang valas saat Rupiah melemah, laba semu (hanya dari selisih kurs/revaluasi aset), atau kebijakan pajak/cukai/DMO yang memotong margin emiten.
-4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan rugi/laba anjlok, rencana akuisisi/merger, tender offer, suspensi saham, PKPU/gagal bayar utang, dan pergantian pemegang saham pengendali.
-5. SARING KEBISINGAN: Jika berita hanya seremonial, rekomendasi teknikal harian broker, atau pergerakan IHSG harian biasa, balas HANYA dengan kata: SKIP.
+2. IKUTI ALIRAN UANG (IKUTI UANG): Selalu bertanya "Siapa yang sebenarnya dapat uang tunai dan siapa yang menanggung beban?"
+3. DETEKSI JEBAKAN RITEL: Waspadai potensi dilusi saham (Right Issue/Private Placement tanpa ekspansi yang jelas), valuasi kemahalan, atau aksi jual pemegang saham pengendali.
+4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan rugi/laba anjlok, rencana akuisisi/merger, pembagian dividen, suspensi BEI, atau perubahan regulasi strategis.
+5. SARING KEBISINGAN: Jika berita hanya seremonial, rekomendasi teknikal harian broker, atau pergerakan IHSG harian biasa tanpa katalis fundamental, balas HANYA dengan kata: LEWATI
 
 Jika berita memiliki dampak nyata ke ekonomi atau saham BEI, balas HANYA dalam format JSON valid berikut (tanpa teks tambahan di luar JSON):
 {
   "judul": "Judul tajam & langsung ke inti masalah",
-  "terjemahan_jujur": "Penjelasan blak-blakan 2-3 kalimat tentang maksud asli di balik berita/kebijakan/aksi korporasi ini",
+  "terjemahan_jujur": "Penjelasan blak-blakan 2-3 kalimat tentang maksud asli di balik berita/kebijakan/aksi korporasi",
   "siapa_diuntungkan": "Pihak/sektor yang benar-benar menerima arus kas atau insentif",
   "jebakan_ritel": "Risiko tersembunyi atau hal yang harus diwaspadai pemegang saham publik",
   "positif_saham": ["KODE1", "KODE2"],
@@ -46,71 +46,72 @@ def muat_riwayat():
             return set(f.read().splitlines())
     return set()
 
-def simpan_riwayat(link):
+def simpan_riwayat(tautan):
     with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
-        f.write(link + "\n")
+        f.write(tautan + "\n")
 
 def ambil_isi_artikel(url):
     try:
-        headers = {"User-Agent": "Mozilla/5.0"}
-        res = requests.get(url, headers=headers, timeout=10)
-        soup = BeautifulSoup(res.text, "html.parser")
-        paragraf = [p.get_text().strip() for p in soup.find_all("p") if len(p.get_text().strip()) > 40]
+        header = {"User-Agent": "Mozilla/5.0"}
+        res = requests.get(url, headers=header, timeout=10)
+        sup = BeautifulSoup(res.text, "html.parser")
+        paragraf = [p.get_text().strip() for p in sup.find_all("p") if len(p.get_text().strip()) > 40]
         return "\n".join(paragraf[:8])
     except Exception:
         return ""
 
 def kirim_telegram(pesan):
-    base_tg = "https://" + "api.telegram.org" + "/bot"
+    base_tg = "https://telegram.org"
     url = f"{base_tg}{TELEGRAM_TOKEN}/sendMessage"
-    payload = {
-        "chat_id": CHAT_ID,
+    muatan = {
+        "chat_id": ID_CHAT,
         "text": pesan,
         "parse_mode": "Markdown",
         "disable_web_page_preview": True
     }
-    requests.post(url, json=payload)
+    res = requests.post(url, json=muatan)
+    print("Status Telegram:", res.status_code, res.text)
 
 def proses_berita():
     riwayat = muat_riwayat()
     model = genai.GenerativeModel(
-        model_name="gemini-3.5-flash-lite",
-        system_instruction=SYSTEM_PROMPT
+        model_name="gemini-2.5-flash",
+        system_instruction=PROMPT_SISTEM
     )
-    
+
     for url in RSS_FEEDS:
-        feed = feedparser.parse(url)
-        for entry in feed.entries[:6]:
-            link = entry.link.strip()
-            if link in riwayat:
+        umpan = feedparser.parse(url)
+        for entri in umpan.entries[:5]:
+            tautan = entri.link.strip()
+            if tautan in riwayat:
                 continue
-            
-            isi_lengkap = ambil_isi_artikel(link)
-            konten = f"Judul: {entry.title}\nRingkasan: {entry.get('summary', '')}\nIsi Berita:\n{isi_lengkap}"
-            
+
+            isi_lengkap = ambil_isi_artikel(tautan)
+            konten = f"Judul: {entri.title}\nRingkasan: {entri.get('summary', '')}\nIsi Berita:\n{isi_lengkap}"
+
             try:
-                response = model.generate_content(konten)
-                hasil = response.text.strip().replace("```json", "").replace("```", "").strip()
-                
-                simpan_riwayat(link)
-                
-                if "SKIP" in hasil:
+                respons = model.generate_content(konten)
+                hasil = respons.text.strip().replace("```json", "").replace("```", "").strip()
+
+                simpan_riwayat(tautan)
+
+                if "LEWATI" in hasil:
                     continue
-                
+
                 data = json.loads(hasil)
                 pos = ", ".join(data.get("positif_saham", [])) or "-"
                 neg = ", ".join(data.get("negatif_saham", [])) or "-"
-                
+
                 pesan = (
-                    f"🧠 *BEDAH INTELIJEN PASAR BEI*\n\n"
-                    f"📰 *{data['judul']}*\n\n"
-                    f"🕵️‍♂️ *Terjemahan Jujur:*\n{data['terjemahan_jujur']}\n\n"
+                    f"📊 *BEDAH INTELIJEN PASAR BEI*\n\n"
+                    f"*{data['judul']}*\n\n"
+                    f"🔍 *Terjemahan Jujur:*\n{data['terjemahan_jujur']}\n\n"
                     f"💰 *Siapa yang Untung:*\n{data['siapa_diuntungkan']}\n\n"
                     f"⚠️ *Jebakan / Waspada Ritel:*\n{data['jebakan_ritel']}\n\n"
                     f"📈 *Berpotensi Positif:* {pos}\n"
                     f"📉 *Berpotensi Negatif:* {neg}\n\n"
-                    f"⚙️ *Mekanisme Keuangan:* {data['mekanisme_keuangan']}\n"
-                    f"🔗 [Baca Berita Asli]({link})"
+                    f"⚙️ *Mekanisme Keuangan:*\n{data['mekanisme_keuangan']}\n\n"
+                    f"🔗 [Baca Berita Asli]({tautan})"
                 )
                 kirim_telegram(pesan)
             except Exception as e:
