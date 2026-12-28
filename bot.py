@@ -13,6 +13,7 @@ FILE_RIWAYAT = "riwayat.txt"
 RSS_FEEDS = [
     "https://cnbcindonesia.com" + "/market/rss",
     "https://kontan.co.id" + "/news/investasi",
+    "https://kontan.co.id" + "/news/keuangan",
     "https://antaranews.com" + "/rss/ekonomi.xml"
 ]
 
@@ -24,7 +25,8 @@ PRINSIP ANALISIS WAJIB:
 1. JANGAN PERCAYA JUDUL MANIS / BAHASA HUMAS: Bongkar bahasa diplomatis korporasi atau pemerintah menjadi fakta telanjang.
 2. IKUTI ALIRAN UANG (FOLLOW THE MONEY): Selalu tanya "Siapa yang sebenarnya dapat uang tunai dan siapa yang menanggung beban/risikonya?"
 3. DETEKSI JEBAKAN RITEL: Waspadai potensi dilusi saham (Right Issue/Private Placement tanpa ekspansi jelas), utang valas saat Rupiah melemah, laba semu (hanya dari selisih kurs/revaluasi aset), atau kebijakan pajak/cukai/DMO yang memotong margin emiten.
-4. SARING KEBISINGAN: Jika berita hanya bersifat seremonial, prediksi tanpa dasar, atau tidak berdampak nyata ke laporan keuangan emiten/makroekonomi Indonesia, balas HANYA dengan kata: SKIP.
+4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan rugi/laba anjlok, rencana akuisisi/merger, tender offer, suspensi saham, PKPU/gagal bayar utang, dan pergantian pemegang saham pengendali.
+5. SARING KEBISINGAN: Jika berita hanya seremonial, rekomendasi teknikal harian broker, atau pergerakan IHSG harian biasa, balas HANYA dengan kata: SKIP.
 
 Jika berita memiliki dampak nyata ke ekonomi atau saham BEI, balas HANYA dalam format JSON valid berikut (tanpa teks tambahan di luar JSON):
 {
@@ -78,7 +80,7 @@ def proses_berita():
     
     for url in RSS_FEEDS:
         feed = feedparser.parse(url)
-        for entry in feed.entries[:3]:
+        for entry in feed.entries[:6]:
             link = entry.link.strip()
             if link in riwayat:
                 continue
