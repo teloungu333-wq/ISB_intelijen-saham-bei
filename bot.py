@@ -1,4 +1,5 @@
 import os
+import time
 import json
 import feedparser
 import requests
@@ -13,8 +14,7 @@ FILE_RIWAYAT = "riwayat.txt"
 
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
-    "".join(["https://", "rss.kontan.co.id", "/news/investasi"]),
-    "".join(["https://", "rss.kontan.co.id", "/news/keuangan"]),
+    "".join(["https://", "www.kontan.co.id", "/rss"]),
     "".join(["https://", "antaranews.com", "/rss/ekonomi.xml"])
 ]
 
@@ -101,6 +101,7 @@ def proses_berita():
 
                 if "LEWATI" in hasil:
                     print("Berita dilewati AI:", entri.title)
+                    time.sleep(5)
                     continue
 
                 data = json.loads(hasil)
@@ -120,8 +121,10 @@ def proses_berita():
                 )
                 kirim_telegram(pesan)
                 berita_terkirim += 1
+                time.sleep(5)
             except Exception as e:
                 print(f"Error memproses '{entri.title}': {e}")
+                time.sleep(5)
 
     if berita_terkirim == 0:
         print("Selesai: Tidak ada berita baru yang lolos filter pada sesi ini.")
