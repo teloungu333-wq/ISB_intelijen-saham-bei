@@ -79,7 +79,7 @@ def proses_berita():
     for url in RSS_FEEDS:
         umpan = feedparser.parse(url)
         print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
-        for entri in umpan.entries[:5]:
+        for entri in umpan.entries[:20]:
             tautan = entri.link.strip()
             if tautan in riwayat:
                 continue
