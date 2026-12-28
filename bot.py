@@ -62,7 +62,8 @@ def ambil_isi_artikel(url):
         return ""
 
 def kirim_telegram(pesan):
-    url = f"https://telegram.org{TELEGRAM_TOKEN}/sendMessage"
+    domain = "api.telegram.org"
+    url = f"https://{domain}/bot{TELEGRAM_TOKEN}/sendMessage"
     muatan = {
         "chat_id": ID_CHAT,
         "text": pesan,
