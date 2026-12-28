@@ -3,11 +3,12 @@ import json
 import feedparser
 import requests
 from bs4 import BeautifulSoup
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
-genai.configure(api_key=os.environ["GEMINI_API_KEY"])
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-ID_CHAT = os.environ["TELEGRAM_CHAT_ID"]
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
+ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
 
 RSS_FEEDS = [
@@ -61,12 +62,10 @@ def ambil_isi_artikel(url):
         return ""
 
 def kirim_telegram(pesan):
-    base_tg = "https://telegram.org"
-    url = f"{base_tg}{TELEGRAM_TOKEN}/sendMessage"
+    url = f"https://telegram.org{TELEGRAM_TOKEN}/sendMessage"
     muatan = {
         "chat_id": ID_CHAT,
         "text": pesan,
-        "parse_mode": "Markdown",
         "disable_web_page_preview": True
     }
     res = requests.post(url, json=muatan)
@@ -74,13 +73,11 @@ def kirim_telegram(pesan):
 
 def proses_berita():
     riwayat = muat_riwayat()
-    model = genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
-        system_instruction=PROMPT_SISTEM
-    )
+    berita_terkirim = 0
 
     for url in RSS_FEEDS:
         umpan = feedparser.parse(url)
+        print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
         for entri in umpan.entries[:5]:
             tautan = entri.link.strip()
             if tautan in riwayat:
@@ -90,12 +87,19 @@ def proses_berita():
             konten = f"Judul: {entri.title}\nRingkasan: {entri.get('summary', '')}\nIsi Berita:\n{isi_lengkap}"
 
             try:
-                respons = model.generate_content(konten)
+                respons = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=konten,
+                    config=types.GenerateContentConfig(
+                        system_instruction=PROMPT_SISTEM
+                    )
+                )
                 hasil = respons.text.strip().replace("```json", "").replace("```", "").strip()
 
                 simpan_riwayat(tautan)
 
                 if "LEWATI" in hasil:
+                    print("Berita dilewati AI:", entri.title)
                     continue
 
                 data = json.loads(hasil)
@@ -103,19 +107,23 @@ def proses_berita():
                 neg = ", ".join(data.get("negatif_saham", [])) or "-"
 
                 pesan = (
-                    f"📊 *BEDAH INTELIJEN PASAR BEI*\n\n"
-                    f"*{data['judul']}*\n\n"
-                    f"🔍 *Terjemahan Jujur:*\n{data['terjemahan_jujur']}\n\n"
-                    f"💰 *Siapa yang Untung:*\n{data['siapa_diuntungkan']}\n\n"
-                    f"⚠️ *Jebakan / Waspada Ritel:*\n{data['jebakan_ritel']}\n\n"
-                    f"📈 *Berpotensi Positif:* {pos}\n"
-                    f"📉 *Berpotensi Negatif:* {neg}\n\n"
-                    f"⚙️ *Mekanisme Keuangan:*\n{data['mekanisme_keuangan']}\n\n"
-                    f"🔗 [Baca Berita Asli]({tautan})"
+                    f"📊 BEDAH INTELIJEN PASAR BEI\n\n"
+                    f"{data['judul']}\n\n"
+                    f"🔍 Terjemahan Jujur:\n{data['terjemahan_jujur']}\n\n"
+                    f"💰 Siapa yang Untung:\n{data['siapa_diuntungkan']}\n\n"
+                    f"⚠️ Jebakan / Waspada Ritel:\n{data['jebakan_ritel']}\n\n"
+                    f"📈 Berpotensi Positif: {pos}\n"
+                    f"📉 Berpotensi Negatif: {neg}\n\n"
+                    f"⚙️ Mekanisme Keuangan:\n{data['mekanisme_keuangan']}\n\n"
+                    f"🔗 Baca Berita Asli: {tautan}"
                 )
                 kirim_telegram(pesan)
+                berita_terkirim += 1
             except Exception as e:
-                print(f"Melewati berita karena error: {e}")
+                print(f"Error memproses '{entri.title}': {e}")
+
+    if berita_terkirim == 0:
+        print("Selesai: Tidak ada berita baru yang lolos filter pada sesi ini.")
 
 if __name__ == "__main__":
     proses_berita()
