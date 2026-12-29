@@ -51,7 +51,8 @@ def simpan_riwayat(data):
         json.dump(data, f, indent=2)
 
 def kirim_telegram(pesan):
-    base_api = "https://telegram.org"
+    sub_tele = "api." + "telegram.org"
+    base_api = f"https://{sub_tele}/bot"
     url = f"{base_api}{TELEGRAM_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -113,7 +114,8 @@ def analisis_ai_emiten(kode_saham, nama_pt, perubahan_persen, rasio_volume, is_s
     query = urllib.parse.quote(
         f'saham {kode_saham} OR "{nama_pt}" (asing OR akumulasi OR dividen OR akuisisi OR danantara OR restrukturisasi OR kinerja)'
     )
-    rss_base = "https://google.com"
+    sub_news = "news." + "google.com"
+    rss_base = f"https://{sub_news}/rss/search?q="
     rss_url = f"{rss_base}{query}+when:14d&hl=id&gl=ID&ceid=ID:id"
 
     daftar_berita = []
