@@ -1,0 +1,41 @@
+name: Radar Harga ARA ARB Sehat
+
+on:
+  schedule:
+    # Jalan setiap 15 menit pada jam bursa BEI (09:00 - 16:15 WIB / 02:00 - 09:15 UTC), Senin-Jumat
+    - cron: '*/15 2-9 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  radar-harga:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil code
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instal Library
+        run: pip install yfinance yfscreen pandas requests beautifulsoup4 google-genai
+
+      - name: Jalankan Radar Harga
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python radar_harga.py
+
+      - name: Simpan Riwayat Harga
+        run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Bot Intelijen"
+          git add riwayat_harga.json || true
+          git commit -m "Update riwayat radar harga" || exit 0
+          git pull --rebase origin main || true
+          git push
