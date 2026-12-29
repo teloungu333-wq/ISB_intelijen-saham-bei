@@ -96,7 +96,7 @@ def cek_fundamental_dan_dividen(info):
     per = info.get("trailingPE", 0) or 0
     sector = info.get("sector", "")
     der = info.get("debtToEquity", 0) or 0
-        raw_div = info.get("dividendYield", 0) or 0
+    raw_div = info.get("dividendYield", 0) or 0
     div_yield = raw_div * 100 if raw_div < 1 else raw_div
 
     is_dividen_jumbo = div_yield >= 6.0
