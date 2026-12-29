@@ -14,15 +14,21 @@ from google.genai import types
 yf.set_tz_cache_location("/tmp/yf_cache")
 
 # ==========================================
-# KONFIGURASI API & TELEGRAM
+# KONFIGURASI API, TELEGRAM & AMBANG BATAS
 # ==========================================
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat_harga.json"
 
-MIN_NILAI_TRANSAKSI = 10_000_000_000  # Minimal transaksi Rp 10 Miliar hari ini
-AMBANG_PERSEN_MINIMAL = 12.0          # Mulai deteksi dini sejak kenaikan/penurunan >= 12%
+MIN_NILAI_TRANSAKSI = 10_000_000_000      # Minimal transaksi Rp 10 Miliar
+BATAS_TX_BLUECHIP = 150_000_000_000       # Transaksi >= Rp 150 Miliar dianggap kelas Big Cap / Blue Chip
+
+AMBANG_BLUECHIP_PANTAU = 3.5              # Blue chip bergerak >= 3.5% masuk Info Pantau
+AMBANG_BLUECHIP_KRITIS = 7.0              # Blue chip bergerak >= 7.0% masuk Sinyal Kritis
+
+AMBANG_REGULER_PANTAU = 7.5               # Lapis dua / turnaround bergerak >= 7.5% masuk Info Pantau
+AMBANG_REGULER_KRITIS = 12.0              # Lapis dua / turnaround bergerak >= 12.0% masuk Sinyal Kritis
 
 # ==========================================
 # FUNGSI RIWAYAT & TELEGRAM
@@ -54,7 +60,7 @@ def kirim_telegram(pesan):
         "disable_web_page_preview": True
     }
     resp = requests.post(url, json=payload, timeout=15)
-    print("Status Telegram:", resp.status_code, resp.text)
+    print("Status Pengiriman Telegram:", resp.status_code, resp.text)
 
 # ==========================================
 # FUNGSI PENYARING PASAR & AI GEMINI 3.5
@@ -101,9 +107,9 @@ def cek_fundamental_dan_dividen(info):
     elif sector != "Financial Services" and der > 150:
         is_sehat = False
 
-    return is_sehat, is_dividen_jumbo, div_yield
+    return is_sehat, is_dividen_jumbo, div_yield, market_cap
 
-def analisis_ai_emiten(kode_saham, nama_pt, perubahan_persen, rasio_volume, is_sehat, div_yield):
+def analisis_ai_emiten(kode_saham, nama_pt, perubahan_persen, rasio_volume, is_sehat, div_yield, kelas_saham):
     query = urllib.parse.quote(
         f'saham {kode_saham} OR "{nama_pt}" (asing OR akumulasi OR dividen OR akuisisi OR danantara OR restrukturisasi OR kinerja)'
     )
@@ -128,6 +134,7 @@ def analisis_ai_emiten(kode_saham, nama_pt, perubahan_persen, rasio_volume, is_s
     prompt = f"""
     Analisis emiten BEI berikut yang sedang bergerak {perubahan_persen:+.2f}% hari ini:
     - Kode & Nama: {kode_saham} ({nama_pt})
+    - Kelas Emiten: {kelas_saham}
     - Lonjakan Volume Hari Ini vs Rata-rata 20 Hari: {rasio_volume:.1f}x
     - Status Fundamental Rasio: {"SEHAT/MAPAN" if is_sehat else "BELUM MAPAN / FASE RESTRUKTURISASI"}
     - Dividend Yield Tercatat: {div_yield:.2f}%
@@ -137,18 +144,18 @@ def analisis_ai_emiten(kode_saham, nama_pt, perubahan_persen, rasio_volume, is_s
     TUGAS PENYARINGAN KETAT:
     1. Jika ada indikasi BAHAYA (PKPU, pailit, gagal bayar, suspensi bursa, papan pemantauan khusus/FCA, korupsi, fraud, rugi membengkak, atau saham gorengan tanpa fundamental), balas status: "BAHAYA".
     2. Jika aman dari bahaya DAN memenuhi minimal SATU dari kriteria berikut:
-       - Fundamental SEHAT/MAPAN
+       - Fundamental SEHAT/MAPAN (terutama Blue Chip / Big Cap yang sedang koreksi atau menguat)
        - Ada katalis DIVIDEN JUMBO (dividend yield >= 6% atau berita pembagian dividen besar)
-       - Ada sinyal AKUMULASI ASING (net foreign buy) atau AKUMULASI INSTITUSI DALAM NEGERI (Danantara, dana pensiun, pengendali lokal, atau lonjakan volume >= 2.5x pada emiten berfundamental baik)
+       - Ada sinyal AKUMULASI ASING (net foreign buy) atau AKUMULASI INSTITUSI DALAM NEGERI (Danantara, dana pensiun, pengendali lokal, atau lonjakan volume >= 2.0x pada emiten bereputasi)
        - Ada katalis PEMULIHAN / TURNAROUND nyata (akuisisi, tender offer, pengendali baru bereputasi, restrukturisasi sehat, balik laba)
        maka balas status: "LOLOS".
-    3. Jika tidak ada bahaya tetapi juga tidak memenuhi poin 2, balas status: "ABAIKAN".
+    3. Jika tidak ada bahaya tetapi juga tidak memenuhi poin 2 (pergerakan spekulatif tanpa dasar), balas status: "ABAIKAN".
 
     Balas HANYA dalam format JSON valid tanpa markdown tambahan:
     {{
       "status": "BAHAYA",
       "tag_katalis": "Kategori relevan",
-      "alasan_singkat": "Penjelasan 1-2 kalimat lugas"
+      "alasan_singkat": "Penjelasan 1-2 kalimat lugas tentang katalis, arus dana asing/domestik, dividen, atau penyebab harga bergerak"
     }}
     """
 
@@ -183,10 +190,9 @@ def jalankan_radar():
         return
 
     print(f"Memindai {len(daftar_ticker)} saham aktif BEI...")
-    # threads=False mencegah error 'database is locked'
     data_harga = yf.download(daftar_ticker, period="20d", group_by="ticker", progress=False, threads=False)
     sinyal_valid = []
-    pantauan_dekat = []
+    log_terpantau = []
 
     for ticker in daftar_ticker:
         kode = ticker.replace(".JK", "")
@@ -209,45 +215,65 @@ def jalankan_radar():
                 continue
 
             perubahan_persen = ((current_price - prev_close) / prev_close) * 100
+            abs_persen = abs(perubahan_persen)
             batas_maks = hitung_batas_ara_arb(prev_close)
 
-            # Catat di log jika ada saham likuid bergerak >= 7% sebagai bahan pantauan log
-            if abs(perubahan_persen) >= 7.0:
-                pantauan_dekat.append(f"{kode} ({perubahan_persen:+.2f}%, Tx Rp{nilai_transaksi/1e9:.1f}M)")
+            # Tentukan kelas saham & ambang batas berdasarkan likuiditas transaksi harian
+            if nilai_transaksi >= BATAS_TX_BLUECHIP:
+                kelas_saham = "BLUE CHIP / BIG CAP"
+                ambang_pantau = AMBANG_BLUECHIP_PANTAU
+                ambang_kritis = AMBANG_BLUECHIP_KRITIS
+            else:
+                kelas_saham = "MID/SMALL CAP & TURNAROUND"
+                ambang_pantau = AMBANG_REGULER_PANTAU
+                ambang_kritis = AMBANG_REGULER_KRITIS
 
-            if kode in sudah_terkirim:
-                continue
-
-            ambang_bawah = AMBANG_PERSEN_MINIMAL
             ambang_atas = batas_maks * 0.94
 
-            arah = None
-            if ambang_bawah <= perubahan_persen <= ambang_atas:
-                arah = "SINYAL DINI ARA"
-            elif -ambang_atas <= perubahan_persen <= -ambang_bawah:
-                arah = "SINYAL DINI ARB"
+            if abs_persen >= ambang_pantau:
+                log_terpantau.append(f"{kode} ({perubahan_persen:+.2f}%, Tx Rp{nilai_transaksi/1e9:.1f}M)")
 
-            if not arah:
+            # Tentukan level sinyal (INFO PANTAU atau SINYAL KRITIS)
+            level_sinyal = None
+            if ambang_kritis <= abs_persen <= ambang_atas:
+                level_sinyal = "SINYAL KRITIS"
+            elif ambang_pantau <= abs_persen < ambang_kritis:
+                level_sinyal = "INFO PANTAU"
+
+            if not level_sinyal:
                 continue
 
+            # Kunci unik riwayat: kode + level (agar jika naik dari PANTAU ke KRITIS tetap dikirim)
+            kunci_riwayat = f"{kode}_{level_sinyal}"
+            if kunci_riwayat in sudah_terkirim:
+                continue
+
+            arah = "MENDEKATI ARA" if perubahan_persen > 0 else "MENDEKATI ARB"
             rasio_volume = (volume_hari_ini / rata_volume_20d) if rata_volume_20d > 0 else 1.0
+
             info = yf.Ticker(ticker).info
             nama_pt = info.get("shortName", kode)
-            is_sehat, is_dividen_jumbo, div_yield = cek_fundamental_dan_dividen(info)
+            is_sehat, is_dividen_jumbo, div_yield, market_cap = cek_fundamental_dan_dividen(info)
+
+            # Koreksi kelas saham jika market cap > Rp 50 Triliun meski transaksi hari itu di bawah 150 M
+            if market_cap >= 50_000_000_000_000:
+                kelas_saham = "BLUE CHIP / BIG CAP"
 
             status, tag_katalis, alasan, link_berita = analisis_ai_emiten(
-                kode, nama_pt, perubahan_persen, rasio_volume, is_sehat, div_yield
+                kode, nama_pt, perubahan_persen, rasio_volume, is_sehat, div_yield, kelas_saham
             )
-            print(f"Evaluasi AI -> {kode} ({perubahan_persen:+.2f}%): Status={status} | {alasan}")
+            print(f"Evaluasi AI -> {kode} [{level_sinyal}] ({perubahan_persen:+.2f}%): Status={status} | {alasan}")
 
             if status == "LOLOS":
-                ikon_arah = "🟢" if "ARA" in arah else "🔴"
+                ikon_arah = "🟢" if perubahan_persen > 0 else "🔴"
+                ikon_level = "🚨" if level_sinyal == "SINYAL KRITIS" else "👀"
                 info_div = f" | Dividen: {div_yield:.1f}%" if div_yield > 0 else ""
                 alasan_aman = html.escape(alasan)
                 tag_aman = html.escape(tag_katalis)
 
                 pesan = (
-                    f"{ikon_arah} <b>{arah}: {kode}</b> ({perubahan_persen:+.2f}% / Batas ±{batas_maks:.0f}%)\n"
+                    f"{ikon_level} <b>[{level_sinyal}] {ikon_arah} {arah}: {kode}</b> ({perubahan_persen:+.2f}% / Batas ±{batas_maks:.0f}%)\n"
+                    f"🏢 Kelas: <b>{kelas_saham}</b>\n"
                     f"🏷️ Katalis: <b>{tag_aman}</b>\n"
                     f"💵 Harga: Rp{current_price:,.0f} | Transaksi: Rp{nilai_transaksi/1e9:,.1f} M (Vol {rasio_volume:.1f}x){info_div}\n"
                     f"🧠 Analisis AI: {alasan_aman}"
@@ -256,21 +282,21 @@ def jalankan_radar():
                     pesan += f'\n🔗 <a href="{link_berita}">Baca Berita Terkait</a>'
 
                 sinyal_valid.append(pesan)
-                riwayat["terkirim"].append(kode)
+                riwayat["terkirim"].append(kunci_riwayat)
 
         except Exception:
             continue
 
-    if pantauan_dekat:
-        print("Saham likuid bergerak >= 7% saat ini:", ", ".join(pantauan_dekat))
+    if log_terpantau:
+        print("Kandidat lolos ambang harga hari ini:", ", ".join(log_terpantau))
 
     if sinyal_valid:
-        header = "📡 <b>RADAR DINI BEI (SEHAT, DIVIDEN, AKUMULASI & TURNAROUND)</b> 📡\n\n"
+        header = "📡 <b>RADAR DINI BEI (BLUE CHIP, DIVIDEN, AKUMULASI & TURNAROUND)</b> 📡\n\n"
         kirim_telegram(header + "\n\n━━━━━━━━━━━━━━\n\n".join(sinyal_valid))
         simpan_riwayat(riwayat)
         print(f"Selesai: {len(sinyal_valid)} sinyal terkirim ke Telegram.")
     else:
-        print("Selesai: Belum ada emiten yang menyentuh ambang >= 12% & lolos filter pada sesi ini.")
+        print("Selesai: Belum ada emiten yang memenuhi seluruh kriteria pada sesi ini.")
 
 if __name__ == "__main__":
     jalankan_radar()
