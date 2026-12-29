@@ -10,6 +10,9 @@ from datetime import datetime, timezone, timedelta
 from google import genai
 from google.genai import types
 
+# Mencegah error "database is locked" pada yfinance di GitHub Actions
+yf.set_tz_cache_location("/tmp/yf_cache")
+
 # ==========================================
 # KONFIGURASI API & TELEGRAM
 # ==========================================
@@ -180,13 +183,13 @@ def jalankan_radar():
         return
 
     print(f"Memindai {len(daftar_ticker)} saham aktif BEI...")
-    data_harga = yf.download(daftar_ticker, period="20d", group_by="ticker", progress=False, threads=True)
+    # threads=False mencegah error 'database is locked'
+    data_harga = yf.download(daftar_ticker, period="20d", group_by="ticker", progress=False, threads=False)
     sinyal_valid = []
+    pantauan_dekat = []
 
     for ticker in daftar_ticker:
         kode = ticker.replace(".JK", "")
-        if kode in sudah_terkirim:
-            continue
 
         try:
             df_t = data_harga[ticker].dropna()
@@ -208,6 +211,13 @@ def jalankan_radar():
             perubahan_persen = ((current_price - prev_close) / prev_close) * 100
             batas_maks = hitung_batas_ara_arb(prev_close)
 
+            # Catat di log jika ada saham likuid bergerak >= 7% sebagai bahan pantauan log
+            if abs(perubahan_persen) >= 7.0:
+                pantauan_dekat.append(f"{kode} ({perubahan_persen:+.2f}%, Tx Rp{nilai_transaksi/1e9:.1f}M)")
+
+            if kode in sudah_terkirim:
+                continue
+
             ambang_bawah = AMBANG_PERSEN_MINIMAL
             ambang_atas = batas_maks * 0.94
 
@@ -228,6 +238,7 @@ def jalankan_radar():
             status, tag_katalis, alasan, link_berita = analisis_ai_emiten(
                 kode, nama_pt, perubahan_persen, rasio_volume, is_sehat, div_yield
             )
+            print(f"Evaluasi AI -> {kode} ({perubahan_persen:+.2f}%): Status={status} | {alasan}")
 
             if status == "LOLOS":
                 ikon_arah = "🟢" if "ARA" in arah else "🔴"
@@ -250,13 +261,16 @@ def jalankan_radar():
         except Exception:
             continue
 
+    if pantauan_dekat:
+        print("Saham likuid bergerak >= 7% saat ini:", ", ".join(pantauan_dekat))
+
     if sinyal_valid:
         header = "📡 <b>RADAR DINI BEI (SEHAT, DIVIDEN, AKUMULASI & TURNAROUND)</b> 📡\n\n"
         kirim_telegram(header + "\n\n━━━━━━━━━━━━━━\n\n".join(sinyal_valid))
         simpan_riwayat(riwayat)
-        print(f"Selesai: {len(sinyal_valid)} sinyal terkirim.")
+        print(f"Selesai: {len(sinyal_valid)} sinyal terkirim ke Telegram.")
     else:
-        print("Selesai: Belum ada emiten yang memenuhi seluruh kriteria pada sesi ini.")
+        print("Selesai: Belum ada emiten yang menyentuh ambang >= 12% & lolos filter pada sesi ini.")
 
 if __name__ == "__main__":
     jalankan_radar()
