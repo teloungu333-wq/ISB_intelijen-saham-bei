@@ -1,6 +1,9 @@
 {
   "tanggal": "2026-12-30",
   "terkirim": [
-    "HUMI_SINYAL KRITIS"
+    "HUMI_SINYAL KRITIS",
+    "TPIA_SINYAL KRITIS",
+    "IRSX_INFO PANTAU",
+    "HUMI_INFO PANTAU"
   ]
 }
