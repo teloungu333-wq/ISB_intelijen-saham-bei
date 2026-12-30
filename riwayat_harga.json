@@ -1,9 +1,6 @@
 {
-  "tanggal": "2026-12-29",
+  "tanggal": "2026-12-30",
   "terkirim": [
-    "AADI_INFO PANTAU",
-    "ADRO_INFO PANTAU",
-    "PACK_INFO PANTAU",
-    "PTRO_INFO PANTAU"
+    "HUMI_SINYAL KRITIS"
   ]
 }
