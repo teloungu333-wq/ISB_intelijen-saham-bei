@@ -28,12 +28,14 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          ID_CHAT_TELEGRAM: ${{ secrets.ID_CHAT_TELEGRAM }}
+          ID_CHAT_TELEGRAM: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python radar_bisnis.py
 
       - name: Simpan Riwayat Berita
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Bot Intelijen"
           git add riwayat_bisnis.txt || true
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update riwayat bisnis" && git push)
+          git commit -m "Perbarui riwayat radar bisnis" || exit 0
+          git pull --rebase origin main || true
+          git push
