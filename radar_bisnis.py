@@ -6,35 +6,66 @@ import feedparser
 from google import genai
 from google.genai import types
 
+# Konfigurasi API dari GitHub Secrets
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
+# Sumber Berita Resmi Berformat XML / RSS Valid & Aktif
 RSS_FEEDS = [
-    {"sumber": "Kontan Peluang Usaha", "url": "https://kontan.co.id"},
-    {"sumber": "Kontan Nasional & Kebijakan", "url": "https://kontan.co.id"},
-    {"sumber": "CNBC Indonesia Entrepreneur", "url": "https://cnbcindonesia.com"},
-    {"sumber": "Antara Ekonomi & Regulasi", "url": "https://antaranews.com"},
-    {"sumber": "Antara Hukum & Kebijakan", "url": "https://antaranews.com"}
+    {
+        "sumber": "ANTARA Ekonomi",
+        "url": "https://www.antaranews.com/rss/ekonomi.xml"
+    },
+    {
+        "sumber": "ANTARA Bisnis",
+        "url": "https://www.antaranews.com/rss/ekonomi-bisnis.xml"
+    },
+    {
+        "sumber": "ANTARA Hukum & Regulasi",
+        "url": "https://www.antaranews.com/rss/hukum.xml"
+    },
+    {
+        "sumber": "CNBC Indonesia News",
+        "url": "https://www.cnbcindonesia.com/news/rss"
+    },
+    {
+        "sumber": "Google News Peluang Usaha & UMKM",
+        "url": "https://google.com"
+    }
 ]
 
-def kumpulkan_berita_bisnis(maksimal_per_sumber=7):
+def kumpulkan_berita_bisnis(maksimal_per_sumber=6):
     daftar_artikel = []
-    headers = {'User-Agent': 'Mozilla/5.0'}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml, */*"
+    }
     
     for feed_info in RSS_FEEDS:
         try:
-            resp = requests.get(feed_info["url"], headers=headers, timeout=15)
+            resp = requests.get(feed_info["url"], headers=headers, timeout=20)
+            resp.raise_for_status()
             feed = feedparser.parse(resp.content)
+            jumlah_masuk = 0
+            
             for entry in feed.entries[:maksimal_per_sumber]:
-                daftar_artikel.append({
-                    "sumber": feed_info["sumber"],
-                    "judul": entry.get("title", ""),
-                    "ringkasan": entry.get("summary", "")[:450],
-                    "link": entry.get("link", "")
-                })
+                judul = entry.get("title", "").strip()
+                ringkasan = entry.get("summary", entry.get("description", "")).strip()
+                link = entry.get("link", "").strip()
+                
+                if judul and link:
+                    daftar_artikel.append({
+                        "sumber": feed_info["sumber"],
+                        "judul": judul,
+                        "ringkasan": ringkasan[:450],
+                        "link": link
+                    })
+                    jumlah_masuk += 1
+                    
+            print(f"[OK] {feed_info['sumber']}: {jumlah_masuk} artikel diambil.")
         except Exception as e:
-            print(f"Gagal mengambil RSS {feed_info['sumber']}: {e}")
+            print(f"[GAGAL] {feed_info['sumber']}: {e}")
             
     return daftar_artikel
 
@@ -110,6 +141,10 @@ def saring_peluang_bisnis_jasa(daftar_artikel):
         return []
 
 def kirim_telegram_aman(pesan):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print("Error: TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset di GitHub Secrets.")
+        return
+
     url = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
     potongan_pesan = [pesan[i:i+3800] for i in range(0, len(pesan), 3800)]
     
@@ -121,7 +156,9 @@ def kirim_telegram_aman(pesan):
             "disable_web_page_preview": True
         }
         try:
-            requests.post(url, json=payload, timeout=15)
+            r = requests.post(url, json=payload, timeout=15)
+            if r.status_code != 200:
+                print(f"Telegram API warning ({r.status_code}): {r.text}")
             time.sleep(1)
         except Exception as e:
             print(f"Gagal mengirim ke Telegram: {e}")
@@ -129,12 +166,16 @@ def kirim_telegram_aman(pesan):
 def main():
     print("Memindai berita untuk peluang Bisnis & Jasa modal <= Rp10 juta...")
     artikel = kumpulkan_berita_bisnis()
-    print(f"Terkumpul {len(artikel)} artikel. Menyusun blueprint lengkap...")
+    print(f"Total {len(artikel)} artikel terkumpul. Menyusun blueprint lengkap...")
     
+    if not artikel:
+        print("Tidak ada artikel yang berhasil diambil dari semua sumber RSS.")
+        return
+
     peluang_valid = saring_peluang_bisnis_jasa(artikel)
     
     if not peluang_valid:
-        print("Belum ada peluang bisnis & jasa modal <= Rp10 juta dengan skor >= 80 saat ini.")
+        print("Dari artikel yang dianalisis, belum ada yang memenuhi syarat modal <= Rp10 juta dengan skor >= 80.")
         return
 
     for item in peluang_valid:
