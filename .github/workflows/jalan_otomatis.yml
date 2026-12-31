@@ -42,4 +42,4 @@ jobs:
           git config --local user.name "GitHub Action"
           touch riwayat.txt kuota_harian.json
           git add riwayat.txt kuota_harian.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update riwayat dan kuota harian" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update riwayat dan kuota harian" && git pull --rebase && git push)
