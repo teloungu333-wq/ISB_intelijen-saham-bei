@@ -1,8 +1,7 @@
-
 import os, re, io, math, asyncio, textwrap, requests
 import numpy as np
 import edge_tts
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 from moviepy import VideoClip, AudioFileClip
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -11,7 +10,7 @@ from googleapiclient.http import MediaFileUpload
 async def buat_audio(teks, file_audio="narasi.mp3"):
     for i in range(3):
         try:
-            await edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+3%").save(file_audio)
+            await edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+4%").save(file_audio)
             return
         except Exception as e:
             if i == 2: raise e
@@ -44,13 +43,22 @@ def unduh_gambar_url(url_foto):
     except Exception: pass
     return None
 
-def tempel_foto_zoom(kanvas, foto, kotak, skala=1.0):
+def tempel_foto_proporsional(kanvas, foto, kotak, skala=1.0, fokus_atas=True):
     if foto is None: return
     x1, y1, x2, y2 = kotak
     wt, ht = x2 - x1, y2 - y1
+
+    # 1. Buat latar belakang blur lembut dari foto asli agar bingkai selalu penuh tanpa distorsi
+    bg_blur = ImageOps.fit(foto, (wt, ht), method=Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=14))
+    bg_blur = Image.eval(bg_blur, lambda p: int(p * 0.55))
+
+    # 2. Jika foto tokoh/berita, potong dengan fokus bagian atas (0.20) agar kepala tidak terpotong
     wz, hz = int(wt * skala), int(ht * skala)
-    fr = ImageOps.fit(foto, (wz, hz), method=Image.Resampling.LANCZOS)
+    titik_fokus = (0.5, 0.20) if fokus_atas else (0.5, 0.5)
+    fr = ImageOps.fit(foto, (wz, hz), method=Image.Resampling.LANCZOS, centering=titik_fokus)
     ff = fr.crop(((wz - wt) // 2, (hz - ht) // 2, (wz - wt) // 2 + wt, (hz - ht) // 2 + ht))
+
+    # Gabungkan dengan masker sudut melengkung
     mask = Image.new("L", (wt, ht), 0)
     ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (wt, ht)], radius=20, fill=255)
     kanvas.paste(ff, (x1, y1), mask)
@@ -62,10 +70,11 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
         audio = AudioFileClip(file_audio)
         durasi = min(audio.duration + 0.5, 58.0)
 
-        img_utama = cari_gambar_wikimedia(kata_kunci_gambar or judul)
+        # Prioritaskan foto berita asli untuk Slide 1 (lebih relevan dengan konteks) & Wikimedia sebagai cadangan/Slide 3
         img_berita = unduh_gambar_url(url_foto)
-        if img_utama and not img_berita: img_berita = img_utama
-        elif img_berita and not img_utama: img_utama = img_berita
+        img_wiki = cari_gambar_wikimedia(kata_kunci_gambar or judul)
+        img_slide_1 = img_berita if img_berita is not None else img_wiki
+        img_slide_3 = img_wiki if img_wiki is not None else img_berita
 
         fps = 24
         amp = []
@@ -78,8 +87,8 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             amp.append(min(rms * 6.5, 1.0))
 
         lebar, tinggi = 1080, 1920
-        f_tag, f_babak = muat_font(30, True), muat_font(26, True)
-        f_jdl, f_isi = muat_font(48, True), muat_font(38, False)
+        f_tag, f_babak = muat_font(30, True), muat_font(25, True)
+        f_jdl, f_isi = muat_font(44, True), muat_font(38, False)
         f_shm, f_sub, f_disc = muat_font(42, True), muat_font(40, True), muat_font(23, False)
 
         pm = re.search(r"\(\+\)([^\|\n]+)", ringkasan_layar)
@@ -88,7 +97,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
         s_neg = nm.group(1).strip() if nm else "-"
         inti = ringkasan_layar.split("SAHAM TERDAMPAK:")[0].replace("INTI BERITA:", "").strip()
 
-        b_jdl = textwrap.wrap(judul.upper(), width=26)[:3]
+        b_jdl = textwrap.wrap(judul.upper(), width=28)[:3]
         b_isi = textwrap.wrap(inti, width=32)[:7]
         kata_list = naskah_video.split()
         grup_sub = [kata_list[i:i+6] for i in range(0, len(kata_list), 6)]
@@ -96,7 +105,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
 
         np.random.seed(42)
         hbase = np.cumsum(np.random.randn(24) * 20) + 420
-        t1, t2 = durasi * 0.35, durasi * 0.72
+        t1, t2 = durasi * 0.36, durasi * 0.72
 
         def render_frame(t):
             img = Image.new("RGB", (lebar, tinggi), (9, 14, 26))
@@ -131,16 +140,17 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             d.rounded_rectangle([(50, 155), (rk, 735)], 26, fill=(15, 25, 45), outline=(42, 68, 108), width=3)
 
             if slide == 1:
-                if img_utama:
-                    tempel_foto_zoom(img, img_utama, (72, 175, rk - 22, 475), 1.0 + (t / max(t1, 0.1)) * 0.1)
-                    lbl = (kata_kunci_gambar or "SOROTAN PASAR").upper()[:28]
-                    d.rounded_rectangle([(86, 422), (116 + len(lbl) * 16, 462)], 10, fill=(10, 18, 30))
-                    d.text((100, 430), lbl, font=f_babak, fill=(0, 235, 175))
-                    yp = 495
-                else: yp = 210
+                if img_slide_1:
+                    # Bingkai foto tinggi & proporsional (340px) dengan fokus kepala di atas
+                    tempel_foto_proporsional(img, img_slide_1, (70, 172, rk - 20, 512), 1.0 + (t / max(t1, 0.1)) * 0.08, fokus_atas=True)
+                    lbl = (kata_kunci_gambar or "SOROTAN PASAR").upper()[:26]
+                    d.rounded_rectangle([(84, 462), (114 + len(lbl) * 15, 500)], 10, fill=(10, 18, 30))
+                    d.text((98, 469), lbl, font=f_babak, fill=(0, 235, 175))
+                    yp = 530
+                else: yp = 220
                 for b in b_jdl:
-                    d.text((75, yp), b, font=f_jdl, fill=(255, 255, 255))
-                    yp += 66
+                    d.text((72, yp), b, font=f_jdl, fill=(255, 255, 255))
+                    yp += 60
             elif slide == 2:
                 d.rounded_rectangle([(75, 182), (430, 230)], 12, fill=(0, 210, 155))
                 d.text((92, 191), "FAKTA & ALIRAN UANG", font=f_babak, fill=(12, 18, 30))
@@ -149,16 +159,17 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
                     d.text((75, yi), b, font=f_isi, fill=(235, 242, 255))
                     yi += 56
             else:
-                if img_berita:
-                    tempel_foto_zoom(img, img_berita, (72, 175, rk - 22, 355), 1.0 + ((t - t2) / max(durasi - t2, 0.1)) * 0.1)
-                    yk = 375
-                else: yk = 255
-                d.rounded_rectangle([(75, yk), (rk - 25, yk + 155)], 18, fill=(14, 72, 56), outline=(0, 230, 170), width=2)
-                d.text((98, yk + 18), "BERPOTENSI POSITIF:", font=f_babak, fill=(130, 255, 215))
-                d.text((98, yk + 68), s_pos[:22], font=f_shm, fill=(255, 255, 255))
-                d.rounded_rectangle([(75, yk + 175), (rk - 25, yk + 330)], 18, fill=(92, 28, 38), outline=(255, 110, 125), width=2)
-                d.text((98, yk + 193), "WASPADA / TERTEKAN:", font=f_babak, fill=(255, 175, 185))
-                d.text((98, yk + 243), s_neg[:22], font=f_shm, fill=(255, 255, 255))
+                # Slide 3 fokus penuh pada kartu saham besar agar bersih dan tajam tanpa foto gepeng
+                d.rounded_rectangle([(75, 182), (430, 230)], 12, fill=(90, 175, 255))
+                d.text((92, 191), "RADAR EMITEN TERKAIT", font=f_babak, fill=(12, 18, 30))
+
+                d.rounded_rectangle([(75, 260), (rk - 25, 465)], 20, fill=(14, 72, 56), outline=(0, 230, 170), width=2)
+                d.text((100, 285), "BERPOTENSI POSITIF:", font=f_babak, fill=(130, 255, 215))
+                d.text((100, 345), s_pos[:22], font=f_shm, fill=(255, 255, 255))
+
+                d.rounded_rectangle([(75, 490), (rk - 25, 695)], 20, fill=(92, 28, 38), outline=(255, 110, 125), width=2)
+                d.text((100, 515), "WASPADA / TERTEKAN:", font=f_babak, fill=(255, 175, 185))
+                d.text((100, 575), s_neg[:22], font=f_shm, fill=(255, 255, 255))
 
             d.rounded_rectangle([(50, 760), (rk, 975)], 22, fill=(12, 20, 36), outline=(0, 195, 145), width=3)
             if grup_sub:
@@ -209,7 +220,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}
         }
         res = youtube.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(file_video, chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
-        print(f"[SUKSES YOUTUBE SHORTS] Video Visual & 3-Slide Pro terunggah! ID: {res.get('id')}")
+        print(f"[SUKSES YOUTUBE SHORTS] Video Visual Proporsional terunggah! ID: {res.get('id')}")
         return True
     except Exception as e:
         print(f"[GAGAL YOUTUBE SHORTS] Error: {e}")
