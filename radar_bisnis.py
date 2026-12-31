@@ -10,6 +10,12 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
+# Daftar model Gemini berurutan (Prioritas Utama -> Cadangan)
+DAFTAR_MODEL_GEMINI = [
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite"
+]
+
 # URL dirakit terpisah agar tidak terpotong saat disalin dari HP
 RSS_FEEDS = [
     {
@@ -30,7 +36,7 @@ RSS_FEEDS = [
     },
     {
         "sumber": "Google News Peluang Usaha",
-        "url": "https://" + "google.com" + "/rss/search?q=peluang+bisnis+OR+jasa+OR+UMKM+kebijakan+pemerintah&hl=id&gl=ID&ceid=ID:id"
+        "url": "https://" + "news." + "google.com" + "/rss/search?q=peluang+bisnis+OR+jasa+OR+UMKM+kebijakan+pemerintah&hl=id&gl=ID&ceid=ID:id"
     }
 ]
 
@@ -124,28 +130,31 @@ def saring_peluang_bisnis_jasa(daftar_artikel):
     Jika tidak ada berita yang memenuhi syarat modal <= 10 juta DAN skor >= 80, kembalikan array kosong: []
     """
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash-lite",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.3
+    for nama_model in DAFTAR_MODEL_GEMINI:
+        try:
+            print(f"Mencoba analisis menggunakan model: {nama_model}...")
+            response = client.models.generate_content(
+                model=nama_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.3
+                )
             )
-        )
-        hasil = json.loads(response.text)
-        return [item for item in hasil if item.get("skor_kelayakan", 0) >= 80]
-    except Exception as e:
-        print(f"Error analisis Gemini: {e}")
-        return []
+            hasil = json.loads(response.text)
+            print(f"[SUKSES] Analisis selesai menggunakan {nama_model}.")
+            return [item for item in hasil if item.get("skor_kelayakan", 0) >= 80]
+        except Exception as e:
+            print(f"[FALLBACK] Model {nama_model} gagal ({e}), beralih ke model cadangan...")
+            
+    return []
 
 def kirim_telegram_aman(pesan):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         print("Error: TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset di GitHub Secrets.")
         return
 
-    # Endpoint Telegram dirakit terpisah agar tidak terpotong
-    url = "https://" + "api.telegram.org" + f"/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    url = "https://" + "api." + "telegram.org" + f"/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     potongan_pesan = [pesan[i:i+3800] for i in range(0, len(pesan), 3800)]
     
     for teks in potongan_pesan:
