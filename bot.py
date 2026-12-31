@@ -6,6 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from google import genai
 from google.genai import types
+from youtube_uploader import buat_dan_upload_shorts
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
@@ -37,7 +38,8 @@ Jika berita memiliki dampak nyata ke ekonomi atau saham BEI, balas HANYA dalam f
   "jebakan_ritel": "Risiko tersembunyi atau hal yang harus diwaspadai pemegang saham publik",
   "positif_saham": ["KODE1", "KODE2"],
   "negatif_saham": ["KODE3", "KODE4"],
-  "mekanisme_keuangan": "Penjelasan singkat bagaimana kejadian ini mengubah pendapatan, biaya, utang, atau valuasi emiten"
+  "mekanisme_keuangan": "Penjelasan singkat bagaimana kejadian ini mengubah pendapatan, biaya, utang, atau valuasi emiten",
+  "naskah_video": "Naskah narasi lisan 60-85 kata (durasi 35-45 detik) bergaya presenter berita pasar modal yang lugas untuk dibacakan suara AI, tanpa simbol aneh atau hashtag"
 }
 """
 
@@ -75,6 +77,8 @@ def kirim_telegram(pesan):
 def proses_berita():
     riwayat = muat_riwayat()
     berita_terkirim = 0
+    video_terunggah = 0
+    MAKS_VIDEO_PER_SESI = 2  # Batas aman kuota YouTube API (maks 6 video/hari)
 
     for url in RSS_FEEDS:
         umpan = feedparser.parse(url)
@@ -121,6 +125,17 @@ def proses_berita():
                 )
                 kirim_telegram(pesan)
                 berita_terkirim += 1
+
+                # Output terpisah: Buat & Upload Video YouTube Shorts
+                if video_terunggah < MAKS_VIDEO_PER_SESI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
+                    naskah = data.get("naskah_video") or data["terjemahan_jujur"]
+                    ringkasan_layar = (
+                        f"INTI BERITA:\n{data['terjemahan_jujur']}\n\n"
+                        f"SAHAM TERDAMPAK:\n(+) {pos}  |  (-) {neg}"
+                    )
+                    buat_dan_upload_shorts(data["judul"], naskah, ringkasan_layar)
+                    video_terunggah += 1
+
                 time.sleep(5)
             except Exception as e:
                 print(f"Error memproses '{entri.title}': {e}")
