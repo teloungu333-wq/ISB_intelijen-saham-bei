@@ -5,6 +5,9 @@ on:
     - cron: '0 1,13 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   riset-bisnis:
     runs-on: ubuntu-latest
@@ -24,6 +27,13 @@ jobs:
       - name: Jalankan Radar Bisnis
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.ID_CHAT_TELEGRAM }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          ID_CHAT_TELEGRAM: ${{ secrets.ID_CHAT_TELEGRAM }}
         run: python radar_bisnis.py
+
+      - name: Simpan Riwayat Berita
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add riwayat_bisnis.txt || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update riwayat bisnis" && git push)
