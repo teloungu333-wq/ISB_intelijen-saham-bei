@@ -14,9 +14,9 @@ ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
 
 RSS_FEEDS = [
-    "https://cnbcindonesia.com",
-    "https://kontan.co.id",
-    "https://antaranews.com"
+    "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
+    "".join(["https://", "www.kontan.co.id", "/rss"]),
+    "".join(["https://", "antaranews.com", "/rss/ekonomi.xml"])
 ]
 
 SYSTEM_PROMPT = """
@@ -64,7 +64,8 @@ def ambil_isi_artikel(url):
         return ""
 
 def kirim_telegram(pesan):
-    url = f"https://telegram.org{TOKEN_TELEGRAM}/sendMessage"
+    base_url = "".join(["https://", "api.telegram.org", "/bot"])
+    url = f"{base_url}{TOKEN_TELEGRAM}/sendMessage"
     muatan = {
         "chat_id": ID_CHAT,
         "text": pesan,
