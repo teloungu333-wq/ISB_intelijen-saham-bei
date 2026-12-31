@@ -13,6 +13,13 @@ TOKEN_TELEGRAM = os.environ["TELEGRAM_TOKEN"].strip()
 ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
 
+# Daftar model Gemini berurutan (Utama -> Cadangan 1 -> Cadangan 2)
+DAFTAR_MODEL_GEMINI = [
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-3-flash"
+]
+
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
     "".join(["https://", "www.kontan.co.id", "/rss"]),
@@ -63,6 +70,24 @@ def ambil_isi_artikel(url):
     except Exception:
         return ""
 
+def analisis_dengan_fallback(konten):
+    error_terakhir = None
+    for nama_model in DAFTAR_MODEL_GEMINI:
+        try:
+            respons = client.models.generate_content(
+                model=nama_model,
+                contents=konten,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT
+                )
+            )
+            return respons.text
+        except Exception as e:
+            print(f"[INFO] Model {nama_model} gagal ({e}), beralih ke model cadangan...")
+            error_terakhir = e
+            time.sleep(2)
+    raise Exception(f"Semua model Gemini gagal merespons. Error terakhir: {error_terakhir}")
+
 def kirim_telegram(pesan):
     base_url = "".join(["https://", "api.telegram.org", "/bot"])
     url = f"{base_url}{TOKEN_TELEGRAM}/sendMessage"
@@ -93,14 +118,8 @@ def proses_berita():
             konten = f"Judul: {entri.title}\nRingkasan: {entri.get('summary', '')}\nIsi Berita:\n{isi_lengkap}"
 
             try:
-                respons = client.models.generate_content(
-                    model="gemini-2.5-flash-lite",
-                    contents=konten,
-                    config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_PROMPT
-                    )
-                )
-                hasil = respons.text.strip().replace("```json", "").replace("```", "").strip()
+                teks_mentah = analisis_dengan_fallback(konten)
+                hasil = teks_mentah.strip().replace("```json", "").replace("```", "").strip()
 
                 # Jika berita tidak relevan, simpan ke riwayat agar tidak dicek AI lagi
                 if "LEWATI" in hasil:
