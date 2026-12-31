@@ -17,7 +17,6 @@ def buat_gambar_disclaimer(file_disclaimer="disclaimer.png"):
     img = Image.new("RGB", (lebar, tinggi), color=(12, 19, 33))
     draw = ImageDraw.Draw(img)
 
-    # Garis aksen peringatan (kuning emas) atas dan bawah
     draw.rectangle([(0, 0), (lebar, 28)], fill=(245, 180, 0))
     draw.rectangle([(0, tinggi - 28), (lebar, tinggi)], fill=(245, 180, 0))
 
@@ -28,14 +27,10 @@ def buat_gambar_disclaimer(file_disclaimer="disclaimer.png"):
     except Exception:
         font_header = font_judul = font_isi = ImageFont.load_default()
 
-    # Header Channel
     draw.text((80, 140), "RADAR BURSA ID", font=font_header, fill=(0, 230, 170))
-
-    # Judul Disclaimer
     draw.text((80, 560), "DISCLAIMER", font=font_judul, fill=(245, 180, 0))
     draw.rectangle([(80, 655), (lebar - 80, 661)], fill=(65, 85, 115))
 
-    # Isi Disclaimer
     teks_disclaimer = (
         "Konten ini disusun untuk tujuan edukasi dan analisis informasi pasar modal.\n\n"
         "Bukan merupakan rekomendasi, saran, atau ajakan untuk membeli maupun menjual saham tertentu. "
@@ -57,7 +52,6 @@ def buat_gambar_latar(judul, isi_ringkas, file_gambar="latar.png"):
     img = Image.new("RGB", (lebar, tinggi), color=(12, 19, 33))
     draw = ImageDraw.Draw(img)
 
-    # Garis aksen atas dan bawah
     draw.rectangle([(0, 0), (lebar, 28)], fill=(0, 200, 150))
     draw.rectangle([(0, tinggi - 28), (lebar, tinggi)], fill=(0, 200, 150))
 
@@ -68,28 +62,23 @@ def buat_gambar_latar(judul, isi_ringkas, file_gambar="latar.png"):
     except Exception:
         font_tag = font_judul = font_isi = ImageFont.load_default()
 
-    # Header Channel
     draw.text((80, 140), "RADAR BURSA ID  |  UPDATE HARIAN", font=font_tag, fill=(0, 230, 170))
 
-    # Teks Judul
     baris_judul = textwrap.wrap(judul.upper(), width=26)[:4]
     y_pos = 240
     for baris in baris_judul:
         draw.text((80, y_pos), baris, font=font_judul, fill=(255, 255, 255))
         y_pos += 78
 
-    # Garis pemisah tengah
     y_pos += 30
     draw.rectangle([(80, y_pos), (lebar - 80, y_pos + 6)], fill=(45, 65, 95))
     y_pos += 50
 
-    # Teks Ringkasan Layar
     baris_isi = textwrap.wrap(isi_ringkas, width=36)[:12]
     for baris in baris_isi:
         draw.text((80, y_pos), baris, font=font_isi, fill=(215, 225, 240))
         y_pos += 62
 
-    # Footer ajakan subscribe
     draw.text((80, tinggi - 150), "Subscribe untuk sinyal & intelijen saham harian", font=font_tag, fill=(140, 160, 185))
     img.save(file_gambar)
 
@@ -100,12 +89,10 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
     file_video = "shorts_bursa.mp4"
 
     try:
-        # 1. Buat suara, gambar disclaimer, dan gambar latar berita
         asyncio.run(buat_audio(naskah_video, file_audio))
         buat_gambar_disclaimer(file_disclaimer)
         buat_gambar_latar(judul, ringkasan_layar, file_gambar)
 
-        # 2. Susun klip intro disclaimer (2.5 detik) + klip konten utama
         durasi_disclaimer = 2.5
         klip_disclaimer = ImageClip(file_disclaimer).with_duration(durasi_disclaimer)
 
@@ -121,8 +108,8 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
         klip_konten.close()
         video_final.close()
 
-        # 3. Autentikasi OAuth2 ke YouTube Data API v3
-        token_uri = "https://googleapis.com"
+        # Susunan aman agar /token tidak pernah terpotong
+        token_uri = "".join(["https://", "googleapis.com", "/token"])
         creds = Credentials(
             token=None,
             refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"].strip(),
@@ -133,7 +120,6 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
 
         youtube = build("youtube", "v3", credentials=creds)
 
-        # 4. Metadata Video Shorts
         judul_yt = f"{judul[:85]} #Shorts"
         deskripsi_yt = (
             f"{judul}\n\n"
@@ -155,20 +141,19 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
             }
         }
 
-        # 5. Proses Unggah ke YouTube
         media = MediaFileUpload(file_video, chunksize=-1, resumable=True, mimetype="video/mp4")
         request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
         response = request.execute()
         print(f"[SUKSES YOUTUBE SHORTS] Video terunggah! ID: {response.get('id')}")
+        return True
 
     except Exception as e:
         print(f"[GAGAL YOUTUBE SHORTS] Error: {e}")
+        return False
 
     finally:
-        # Bersihkan file sementara
         for f in [file_audio, file_disclaimer, file_gambar, file_video]:
             if os.path.exists(f):
                 os.remove(f)
 
-# Alias agar tetap kompatibel jika bot.py memanggil nama fungsi yang lama
 buat_dan_upload_shorts = buat_dan_unggah_shorts
