@@ -108,8 +108,8 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
         klip_konten.close()
         video_final.close()
 
-        # Susunan aman agar /token tidak pernah terpotong
-        token_uri = "".join(["https://", "googleapis.com", "/token"])
+        slash = chr(47)
+        token_uri = f"https:{slash}{slash}googleapis.com{slash}token"
         creds = Credentials(
             token=None,
             refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"].strip(),
