@@ -6,12 +6,10 @@ import feedparser
 from google import genai
 from google.genai import types
 
-# Konfigurasi API dari GitHub Secrets
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
-# Sumber Berita Resmi Berformat XML / RSS Valid & Aktif
 RSS_FEEDS = [
     {
         "sumber": "ANTARA Ekonomi",
@@ -30,7 +28,7 @@ RSS_FEEDS = [
         "url": "https://cnbcindonesia.com"
     },
     {
-        "sumber": "Google News Peluang Usaha & UMKM",
+        "sumber": "Google News Peluang Usaha",
         "url": "https://google.com"
     }
 ]
@@ -145,7 +143,8 @@ def kirim_telegram_aman(pesan):
         print("Error: TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset di GitHub Secrets.")
         return
 
-    url = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
+    base_tg = "https://telegram.org"
+    url = f"{base_tg}{TELEGRAM_BOT_TOKEN}/sendMessage"
     potongan_pesan = [pesan[i:i+3800] for i in range(0, len(pesan), 3800)]
     
     for teks in potongan_pesan:
@@ -159,6 +158,8 @@ def kirim_telegram_aman(pesan):
             r = requests.post(url, json=payload, timeout=15)
             if r.status_code != 200:
                 print(f"Telegram API warning ({r.status_code}): {r.text}")
+            else:
+                print("Pesan berhasil terkirim ke Telegram!")
             time.sleep(1)
         except Exception as e:
             print(f"Gagal mengirim ke Telegram: {e}")
