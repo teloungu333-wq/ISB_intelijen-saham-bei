@@ -6,9 +6,12 @@ import feedparser
 from google import genai
 from google.genai import types
 
+# Membaca GitHub Secrets sesuai nama asli di repositori Anda
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
-TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
+TELEGRAM_BOT_TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+TELEGRAM_CHAT_ID = (os.environ.get("ID_CHAT_TELEGRAM") or os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+
+FILE_RIWAYAT = "riwayat_bisnis.txt"
 
 # Daftar model Gemini berurutan (Prioritas Utama -> Cadangan)
 DAFTAR_MODEL_GEMINI = [
@@ -40,7 +43,18 @@ RSS_FEEDS = [
     }
 ]
 
-def kumpulkan_berita_bisnis(maksimal_per_sumber=6):
+def muat_riwayat():
+    if os.path.exists(FILE_RIWAYAT):
+        with open(FILE_RIWAYAT, "r", encoding="utf-8") as f:
+            return set(line.strip() for line in f if line.strip())
+    return set()
+
+def simpan_riwayat(daftar_link):
+    with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
+        for link in daftar_link:
+            f.write(link + "\n")
+
+def kumpulkan_berita_bisnis(riwayat_lama, maksimal_per_sumber=6):
     daftar_artikel = []
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -59,7 +73,7 @@ def kumpulkan_berita_bisnis(maksimal_per_sumber=6):
                 ringkasan = entry.get("summary", entry.get("description", "")).strip()
                 link = entry.get("link", "").strip()
                 
-                if judul and link:
+                if judul and link and link not in riwayat_lama:
                     daftar_artikel.append({
                         "sumber": feed_info["sumber"],
                         "judul": judul,
@@ -68,7 +82,7 @@ def kumpulkan_berita_bisnis(maksimal_per_sumber=6):
                     })
                     jumlah_masuk += 1
                     
-            print(f"[OK] {feed_info['sumber']}: {jumlah_masuk} artikel diambil.")
+            print(f"[OK] {feed_info['sumber']}: {jumlah_masuk} artikel baru diambil.")
         except Exception as e:
             print(f"[GAGAL] {feed_info['sumber']}: {e}")
             
@@ -151,11 +165,12 @@ def saring_peluang_bisnis_jasa(daftar_artikel):
 
 def kirim_telegram_aman(pesan):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        print("Error: TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset di GitHub Secrets.")
-        return
+        print("Error: TELEGRAM_TOKEN atau ID_CHAT_TELEGRAM masih kosong.")
+        return False
 
     url = "https://" + "api." + "telegram.org" + f"/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     potongan_pesan = [pesan[i:i+3800] for i in range(0, len(pesan), 3800)]
+    berhasil_semua = True
     
     for teks in potongan_pesan:
         payload = {
@@ -168,19 +183,24 @@ def kirim_telegram_aman(pesan):
             r = requests.post(url, json=payload, timeout=15)
             if r.status_code != 200:
                 print(f"Telegram API warning ({r.status_code}): {r.text}")
+                berhasil_semua = False
             else:
                 print("Pesan berhasil terkirim ke Telegram!")
             time.sleep(1)
         except Exception as e:
             print(f"Gagal mengirim ke Telegram: {e}")
+            berhasil_semua = False
+            
+    return berhasil_semua
 
 def main():
     print("Memindai berita untuk peluang Bisnis & Jasa modal <= Rp10 juta...")
-    artikel = kumpulkan_berita_bisnis()
-    print(f"Total {len(artikel)} artikel terkumpul. Menyusun blueprint lengkap...")
+    riwayat_lama = muat_riwayat()
+    artikel = kumpulkan_berita_bisnis(riwayat_lama)
+    print(f"Total {len(artikel)} artikel baru terkumpul. Menyusun blueprint lengkap...")
     
     if not artikel:
-        print("Tidak ada artikel yang berhasil diambil dari semua sumber RSS.")
+        print("Tidak ada artikel baru yang ditemukan.")
         return
 
     peluang_valid = saring_peluang_bisnis_jasa(artikel)
@@ -189,6 +209,7 @@ def main():
         print("Dari artikel yang dianalisis, belum ada yang memenuhi syarat modal <= Rp10 juta dengan skor >= 80.")
         return
 
+    link_terkirim = []
     for item in peluang_valid:
         langkah_str = "\n".join([f"   {idx+1}. {step}" for idx, step in enumerate(item.get("langkah_eksekusi", []))])
         pasar = item.get("strategi_pasar", {})
@@ -237,9 +258,13 @@ def main():
             
             f"🔗 <a href='{item['link']}'>Sumber Berita Pemicu</a>"
         )
-        kirim_telegram_aman(pesan)
+        if kirim_telegram_aman(pesan):
+            link_terkirim.append(item['link'])
+            
+    if link_terkirim:
+        simpan_riwayat(link_terkirim)
         
-    print(f"Selesai. {len(peluang_valid)} blueprint bisnis & jasa dikirim ke Telegram.")
+    print(f"Selesai. {len(link_terkirim)} blueprint bisnis & jasa dikirim ke Telegram.")
 
 if __name__ == "__main__":
     main()
