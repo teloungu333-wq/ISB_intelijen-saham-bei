@@ -10,26 +10,27 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
+# URL dirakit terpisah agar tidak terpotong saat disalin dari HP
 RSS_FEEDS = [
     {
         "sumber": "ANTARA Ekonomi",
-        "url": "https://antaranews.com"
+        "url": "https://" + "antaranews.com" + "/rss/ekonomi.xml"
     },
     {
         "sumber": "ANTARA Bisnis",
-        "url": "https://antaranews.com"
+        "url": "https://" + "antaranews.com" + "/rss/ekonomi-bisnis.xml"
     },
     {
         "sumber": "ANTARA Hukum & Regulasi",
-        "url": "https://antaranews.com"
+        "url": "https://" + "antaranews.com" + "/rss/hukum.xml"
     },
     {
         "sumber": "CNBC Indonesia News",
-        "url": "https://cnbcindonesia.com"
+        "url": "https://" + "cnbcindonesia.com" + "/news/rss"
     },
     {
         "sumber": "Google News Peluang Usaha",
-        "url": "https://google.com"
+        "url": "https://" + "google.com" + "/rss/search?q=peluang+bisnis+OR+jasa+OR+UMKM+kebijakan+pemerintah&hl=id&gl=ID&ceid=ID:id"
     }
 ]
 
@@ -143,8 +144,8 @@ def kirim_telegram_aman(pesan):
         print("Error: TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset di GitHub Secrets.")
         return
 
-    base_tg = "https://telegram.org"
-    url = f"{base_tg}{TELEGRAM_BOT_TOKEN}/sendMessage"
+    # Endpoint Telegram dirakit terpisah agar tidak terpotong
+    url = "https://" + "api.telegram.org" + f"/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     potongan_pesan = [pesan[i:i+3800] for i in range(0, len(pesan), 3800)]
     
     for teks in potongan_pesan:
