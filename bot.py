@@ -13,11 +13,11 @@ TOKEN_TELEGRAM = os.environ["TELEGRAM_TOKEN"].strip()
 ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
 
-# Daftar model Gemini berurutan (Utama -> Cadangan 1 -> Cadangan 2)
+# Daftar model Gemini aktif berurutan (Utama -> Cadangan 1 -> Cadangan 2)
 DAFTAR_MODEL_GEMINI = [
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-3-flash"
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen"
 ]
 
 RSS_FEEDS = [
@@ -104,7 +104,7 @@ def proses_berita():
     riwayat = muat_riwayat()
     berita_terkirim = 0
     video_terunggah = 0
-    MAKS_VIDEO_PER_SESI = 2  # Batas aman kuota YouTube API (maks 6 video/hari)
+    MAKS_VIDEO_PER_SESI = 2
 
     for url in RSS_FEEDS:
         umpan = feedparser.parse(url)
@@ -121,7 +121,6 @@ def proses_berita():
                 teks_mentah = analisis_dengan_fallback(konten)
                 hasil = teks_mentah.strip().replace("```json", "").replace("```", "").strip()
 
-                # Jika berita tidak relevan, simpan ke riwayat agar tidak dicek AI lagi
                 if "LEWATI" in hasil:
                     print("Berita dilewati AI:", entri.title)
                     simpan_riwayat(tautan)
@@ -149,7 +148,6 @@ def proses_berita():
                 if sukses_tg:
                     berita_terkirim += 1
 
-                # Output terpisah: Buat & Unggah Video YouTube Shorts
                 sukses_yt = True
                 if video_terunggah < MAKS_VIDEO_PER_SESI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
@@ -161,7 +159,6 @@ def proses_berita():
                     if sukses_yt:
                         video_terunggah += 1
 
-                # SIMPAN KE RIWAYAT HANYA JIKA TELEGRAM & YOUTUBE BERHASIL
                 if sukses_tg and sukses_yt:
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
