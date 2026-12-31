@@ -1,114 +1,143 @@
 import os
 import asyncio
 import textwrap
+import numpy as np
 import edge_tts
 from PIL import Image, ImageDraw, ImageFont
-from moviepy import ImageClip, AudioFileClip, concatenate_videoclips
+from moviepy import VideoClip, AudioFileClip
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 async def buat_audio(teks, file_audio="narasi.mp3"):
-    komunikasi = edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+5%")
+    komunikasi = edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+6%")
     await komunikasi.save(file_audio)
 
-def buat_gambar_disclaimer(file_disclaimer="disclaimer.png"):
-    lebar, tinggi = 1080, 1920
-    img = Image.new("RGB", (lebar, tinggi), color=(12, 19, 33))
-    draw = ImageDraw.Draw(img)
-
-    draw.rectangle([(0, 0), (lebar, 28)], fill=(245, 180, 0))
-    draw.rectangle([(0, tinggi - 28), (lebar, tinggi)], fill=(245, 180, 0))
-
-    try:
-        font_header = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40)
-        font_judul = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 62)
-        font_isi = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 46)
-    except Exception:
-        font_header = font_judul = font_isi = ImageFont.load_default()
-
-    draw.text((80, 140), "RADAR BURSA ID", font=font_header, fill=(0, 230, 170))
-    draw.text((80, 560), "DISCLAIMER", font=font_judul, fill=(245, 180, 0))
-    draw.rectangle([(80, 655), (lebar - 80, 661)], fill=(65, 85, 115))
-
-    teks_disclaimer = (
-        "Konten ini disusun untuk tujuan edukasi dan analisis informasi pasar modal.\n\n"
-        "Bukan merupakan rekomendasi, saran, atau ajakan untuk membeli maupun menjual saham tertentu. "
-        "Segala keputusan investasi sepenuhnya menjadi tanggung jawab masing-masing investor."
+def muat_font(ukuran, tebal=False):
+    path_font = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        if tebal else
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     )
-
-    y_pos = 710
-    for paragraf in teks_disclaimer.split("\n\n"):
-        baris_teks = textwrap.wrap(paragraf, width=34)
-        for baris in baris_teks:
-            draw.text((80, y_pos), baris, font=font_isi, fill=(235, 240, 248))
-            y_pos += 66
-        y_pos += 30
-
-    img.save(file_disclaimer)
-
-def buat_gambar_latar(judul, isi_ringkas, file_gambar="latar.png"):
-    lebar, tinggi = 1080, 1920
-    img = Image.new("RGB", (lebar, tinggi), color=(12, 19, 33))
-    draw = ImageDraw.Draw(img)
-
-    draw.rectangle([(0, 0), (lebar, 28)], fill=(0, 200, 150))
-    draw.rectangle([(0, tinggi - 28), (lebar, tinggi)], fill=(0, 200, 150))
-
     try:
-        font_tag = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
-        font_judul = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 58)
-        font_isi = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44)
+        return ImageFont.truetype(path_font, ukuran)
     except Exception:
-        font_tag = font_judul = font_isi = ImageFont.load_default()
+        return ImageFont.load_default()
 
-    draw.text((80, 140), "RADAR BURSA ID  |  UPDATE HARIAN", font=font_tag, fill=(0, 230, 170))
-
-    baris_judul = textwrap.wrap(judul.upper(), width=26)[:4]
-    y_pos = 240
-    for baris in baris_judul:
-        draw.text((80, y_pos), baris, font=font_judul, fill=(255, 255, 255))
-        y_pos += 78
-
-    y_pos += 30
-    draw.rectangle([(80, y_pos), (lebar - 80, y_pos + 6)], fill=(45, 65, 95))
-    y_pos += 50
-
-    baris_isi = textwrap.wrap(isi_ringkas, width=36)[:12]
-    for baris in baris_isi:
-        draw.text((80, y_pos), baris, font=font_isi, fill=(215, 225, 240))
-        y_pos += 62
-
-    draw.text((80, tinggi - 150), "Subscribe untuk sinyal & intelijen saham harian", font=font_tag, fill=(140, 160, 185))
-    img.save(file_gambar)
+def bagi_subtitel(naskah, durasi_total):
+    kata_kata = naskah.split()
+    if not kata_kata:
+        return []
+    potongan = []
+    ukuran_grup = 6
+    for i in range(0, len(kata_kata), ukuran_grup):
+        potongan.append(" ".join(kata_kata[i:i + ukuran_grup]))
+    durasi_per_potongan = durasi_total / len(potongan)
+    jadwal = []
+    for idx, teks in enumerate(potongan):
+        mulai = idx * durasi_per_potongan
+        selesai = (idx + 1) * durasi_per_potongan
+        jadwal.append((mulai, selesai, teks))
+    return jadwal
 
 def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
     file_audio = "narasi.mp3"
-    file_disclaimer = "disclaimer.png"
-    file_gambar = "latar.png"
     file_video = "shorts_bursa.mp4"
 
     try:
+        # 1. Buat suara narasi
         asyncio.run(buat_audio(naskah_video, file_audio))
-        buat_gambar_disclaimer(file_disclaimer)
-        buat_gambar_latar(judul, ringkasan_layar, file_gambar)
-
-        durasi_disclaimer = 2.5
-        klip_disclaimer = ImageClip(file_disclaimer).with_duration(durasi_disclaimer)
-
         audio = AudioFileClip(file_audio)
-        durasi_konten = min(audio.duration + 0.5, 56.0)
-        klip_konten = ImageClip(file_gambar).with_duration(durasi_konten).with_audio(audio)
+        durasi = min(audio.duration + 0.5, 58.0)
 
-        video_final = concatenate_videoclips([klip_disclaimer, klip_konten], method="compose")
+        # 2. Siapkan aset teks & font untuk animasi frame-by-frame
+        lebar, tinggi = 1080, 1920
+        font_tag = muat_font(36, tebal=True)
+        font_judul = muat_font(58, tebal=True)
+        font_isi = muat_font(42, tebal=False)
+        font_sub = muat_font(44, tebal=True)
+        font_disc = muat_font(27, tebal=False)
+
+        baris_judul = textwrap.wrap(judul.upper(), width=25)[:4]
+        baris_isi = textwrap.wrap(ringkasan_layar, width=36)[:10]
+        jadwal_subtitel = bagi_subtitel(naskah_video, durasi)
+
+        # 3. Fungsi pembuat setiap frame animasi pada waktu t (detik)
+        def render_frame(t):
+            img = Image.new("RGB", (lebar, tinggi), color=(11, 18, 32))
+            draw = ImageDraw.Draw(img)
+
+            # Aksen latar lembut (kotak kartu halus)
+            draw.rounded_rectangle([(55, 195), (lebar - 55, 580)], radius=24, fill=(18, 29, 50))
+            draw.rounded_rectangle([(55, 610), (lebar - 55, 1290)], radius=24, fill=(16, 26, 45))
+
+            # Progress bar hijau berjalan di paling atas layar
+            lebar_progress = int((t / durasi) * lebar)
+            draw.rectangle([(0, 0), (lebar, 18)], fill=(30, 45, 70))
+            draw.rectangle([(0, 0), (lebar_progress, 18)], fill=(0, 230, 170))
+            draw.rectangle([(0, tinggi - 20), (lebar, tinggi)], fill=(0, 200, 150))
+
+            # Header Channel dengan indikator LIVE/UPDATE berkedip halus
+            warna_dot = (0, 240, 175) if int(t * 2) % 2 == 0 else (0, 140, 105)
+            draw.ellipse([(80, 118), (104, 142)], fill=warna_dot)
+            draw.text((120, 110), "RADAR BURSA ID  |  INTELIJEN PASAR", font=font_tag, fill=(0, 230, 170))
+
+            # Animasi 1: Judul Utama meluncur masuk (0.0 - 0.5 detik)
+            progres_judul = min(t / 0.45, 1.0)
+            geser_x_judul = int((1 - progres_judul) * -120)
+            y_pos = 220
+            for baris in baris_judul:
+                draw.text((85 + geser_x_judul, y_pos), baris, font=font_judul, fill=(255, 255, 255))
+                y_pos += 76
+
+            # Animasi 2: Ringkasan Analisis muncul bertahap (mulai detik ke-0.6)
+            if t >= 0.5:
+                progres_isi = min((t - 0.5) / 0.6, 1.0)
+                geser_y_isi = int((1 - progres_isi) * 40)
+                y_isi = 640 + geser_y_isi
+                for baris in baris_isi:
+                    draw.text((85, y_isi), baris, font=font_isi, fill=(215, 228, 245))
+                    y_isi += 60
+
+            # Animasi 3: Subtitel Dinamis mengikuti narasi suara (posisi tengah-bawah)
+            teks_aktif = ""
+            for mulai, selesai, teks_s in jadwal_subtitel:
+                if mulai <= t <= selesai:
+                    teks_aktif = teks_s
+                    break
+
+            if teks_aktif:
+                draw.rounded_rectangle([(70, 1330), (lebar - 70, 1525)], radius=20, fill=(0, 175, 130))
+                baris_sub = textwrap.wrap(teks_aktif, width=30)[:2]
+                y_sub = 1365 if len(baris_sub) == 2 else 1395
+                for b_sub in baris_sub:
+                    bbox = draw.textbbox((0, 0), b_sub, font=font_sub)
+                    w_teks = bbox[2] - bbox[0]
+                    x_tengah = (lebar - w_teks) // 2
+                    draw.text((x_tengah, y_sub), b_sub, font=font_sub, fill=(10, 18, 30))
+                    y_sub += 56
+
+            # Kotak & Teks Disclaimer permanen di bagian bawah layar
+            draw.rounded_rectangle([(70, 1620), (lebar - 70, 1750)], radius=16, fill=(24, 36, 58))
+            teks_disc = "DISCLAIMER: Konten ini bersifat edukasi & analisis informasi pasar modal, bukan ajakan membeli atau menjual saham. Keputusan investasi tanggung jawab pribadi."
+            y_disc = 1635
+            for baris_d in textwrap.wrap(teks_disc, width=58)[:3]:
+                draw.text((90, y_disc), baris_d, font=font_disc, fill=(245, 195, 65))
+                y_disc += 34
+
+            # Footer ajakan subscribe
+            draw.text((80, 1785), "Subscribe Radar Bursa ID untuk sinyal saham harian", font=font_tag, fill=(145, 165, 190))
+
+            return np.array(img)
+
+        # 4. Render video beranimasi + audio
+        video_final = VideoClip(render_frame, duration=durasi).with_audio(audio)
         video_final.write_videofile(file_video, fps=24, codec="libx264", audio_codec="aac", logger=None)
 
         audio.close()
-        klip_disclaimer.close()
-        klip_konten.close()
         video_final.close()
 
-        # Susunan aman agar alamat token OAuth2 Google selalu lengkap
+        # 5. Autentikasi & Unggah ke YouTube Shorts
         bagian_uri = ["https://", "oauth2", ".", "googleapis", ".com/", "token"]
         token_uri = "".join(bagian_uri)
 
@@ -146,7 +175,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
         media = MediaFileUpload(file_video, chunksize=-1, resumable=True, mimetype="video/mp4")
         request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
         response = request.execute()
-        print(f"[SUKSES YOUTUBE SHORTS] Video terunggah! ID: {response.get('id')}")
+        print(f"[SUKSES YOUTUBE SHORTS] Video beranimasi terunggah! ID: {response.get('id')}")
         return True
 
     except Exception as e:
@@ -154,7 +183,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
         return False
 
     finally:
-        for f in [file_audio, file_disclaimer, file_gambar, file_video]:
+        for f in [file_audio, file_video]:
             if os.path.exists(f):
                 os.remove(f)
 
