@@ -108,8 +108,10 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
         klip_konten.close()
         video_final.close()
 
-        slash = chr(47)
-        token_uri = f"https:{slash}{slash}googleapis.com{slash}token"
+        # Susunan aman agar alamat token OAuth2 Google selalu lengkap
+        bagian_uri = ["https://", "oauth2", ".", "googleapis", ".com/", "token"]
+        token_uri = "".join(bagian_uri)
+
         creds = Credentials(
             token=None,
             refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"].strip(),
