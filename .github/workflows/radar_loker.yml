@@ -1,0 +1,42 @@
+name: Radar Lowongan Kerja Resmi
+
+on:
+  schedule:
+    # Berjalan otomatis setiap hari pukul 09.00 WIB dan 17.00 WIB
+    - cron: '0 2,10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  buru-loker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install requests feedparser google-genai
+
+      - name: Jalankan Radar Loker Resmi
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          ID_CHAT_TELEGRAM: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python radar_loker.py
+
+      - name: Simpan Riwayat Loker
+        run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Bot Intelijen"
+          git add riwayat_loker.txt || true
+          git commit -m "Perbarui riwayat radar loker" || exit 0
+          git pull --rebase origin main || true
+          git push
