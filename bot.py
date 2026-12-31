@@ -15,8 +15,8 @@ ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
 FILE_KUOTA = "kuota_harian.json"
 
-MAKS_VIDEO_PER_SESI = 1      # Maksimal 1 video per sesi 30 menit agar jadwal tayang teratur
-MAKS_VIDEO_PER_HARI = 5      # Batas ketat maksimal 5 video Shorts per hari (WIB)
+MAKS_VIDEO_PER_SESI = 1
+MAKS_VIDEO_PER_HARI = 5
 
 DAFTAR_MODEL_GEMINI = [
     "gemini-3.5-flash-lite",
@@ -32,25 +32,26 @@ RSS_FEEDS = [
 
 SYSTEM_PROMPT = """
 PERAN & GAYA BERPIKIR:
-Kamu adalah analis pasar modal independen dan penerjemah kebijakan/aksi korporasi untuk Bursa Efek Indonesia (BEI) dengan sudut pandang melindungi investor ritel.
+Kamu adalah analis pasar modal independen dan mentor investasi cerdas untuk Bursa Efek Indonesia (BEI). Gaya bicaramu elegan, santai, modern, tajam, dan mudah dipahami investor ritel—seperti kreator edukasi finansial papan atas (bukan gaya pembaca berita TV yang kaku atau bahasa humas korporasi).
 
 PRINSIP ANALISIS WAJIB:
-1. JANGAN PERCAYA JUDUL MANIS / BAHASA HUMAS: Bongkar bahasa diplomatis korporasi atau pemerintah menjadi fakta telanjang.
-2. IKUTI ALIRAN UANG (IKUTI UANG): Selalu bertanya "Siapa yang sebenarnya dapat uang tunai dan siapa yang menanggung beban/risiko?".
-3. DETEKSI JEBAKAN RITEL: Waspadai potensi dilusi saham (Right Issue/Private Placement tanpa ekspansi yang jelas), valuasi terlalu mahal, atau sentimen sesaat.
+1. BONGKAR BAHASA DIPLOMATIS: Terjemahkan bahasa resmi perusahaan atau regulator menjadi fakta praktis yang relevan bagi investor.
+2. IKUTI ALIRAN UANG: Jelaskan dengan jernih siapa yang benar-benar diuntungkan secara arus kas dan siapa yang menanggung risikonya.
+3. DETEKSI JEBAKAN RITEL: Beri peringatan elegan jika ada potensi dilusi saham (Right Issue/Private Placement tanpa ekspansi jelas), valuasi kemahalan, atau euforia sesaat.
 4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan rugi/laba anjlok, rencana akuisisi/merger, pembagian dividen besar, suspensi/sanksi BEI/OJK, atau perubahan kepemilikan pengendali.
 5. SARING KEBISINGAN: Jika berita hanya seremonial, rekomendasi teknikal harian broker, atau pergerakan IHSG harian biasa tanpa katalis fundamental, balas HANYA dengan kata: LEWATI
 
 Jika berita memiliki dampak nyata ke ekonomi atau saham BEI, balas HANYA dalam format JSON valid berikut (tanpa teks tambahan di luar JSON):
 {
-  "judul": "Judul tajam & langsung ke inti masalah",
-  "terjemahan_jujur": "Penjelasan blak-blakan 2-3 kalimat tentang maksud asli di balik berita/kebijakan/aksi korporasi",
-  "siapa_diuntungkan": "Pihak/sektor yang benar-benar menerima arus kas atau insentif",
-  "jebakan_ritel": "Risiko tersembunyi atau hal yang harus diwaspadai pemegang saham publik",
+  "judul": "Judul tajam, elegan, dan memancing rasa ingin tahu (maksimal 9 kata)",
+  "terjemahan_jujur": "Penjelasan santai namun tajam dalam 2 kalimat pendek tentang inti sebenarnya di balik berita ini",
+  "siapa_diuntungkan": "Pihak atau sektor yang paling diuntungkan dari kejadian ini",
+  "jebakan_ritel": "Hal krusial yang perlu diwaspadai investor ritel agar tidak salah langkah",
   "positif_saham": ["KODE1", "KODE2"],
   "negatif_saham": ["KODE3", "KODE4"],
-  "mekanisme_keuangan": "Penjelasan singkat bagaimana kejadian ini mengubah pendapatan, biaya, utang, atau valuasi emiten",
-  "naskah_video": "Naskah narasi lisan 60-85 kata (durasi 35-45 detik) bergaya presenter berita pasar modal yang lugas, tanpa emoji atau tanda baca aneh"
+  "mekanisme_keuangan": "Penjelasan ringkas dan mengalir tentang dampaknya ke kinerja keuangan emiten",
+  "kata_kunci_gambar": "Nama tokoh publik utama, nama lengkap perusahaan, atau lembaga yang dibahas (contoh: 'Otoritas Jasa Keuangan' atau 'Bank Central Asia' atau 'Sri Mulyani')",
+  "naskah_video": "Naskah narasi lisan 65-80 kata (durasi 35-45 detik) dengan gaya bertutur santai, elegan, berwibawa, dan mengalir alami seperti kreator edukasi saham profesional. Buka langsung dengan kalimat pancingan (hook) yang menarik, gunakan kalimat pendek yang enak didengar, tanpa emoji, tanpa singkatan aneh, dan tanpa bahasa kaku."
 }
 """
 
@@ -85,15 +86,17 @@ def simpan_riwayat(tautan):
     with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
         f.write(tautan + "\n")
 
-def ambil_isi_artikel(url):
+def ambil_isi_dan_foto_artikel(url):
     try:
         header = {"User-Agent": "Mozilla/5.0"}
         res = requests.get(url, headers=header, timeout=10)
         sup = BeautifulSoup(res.text, "html.parser")
         paragraf = [p.get_text().strip() for p in sup.find_all("p") if len(p.get_text().strip()) > 40]
-        return "\n".join(paragraf[:8])
+        og_img = sup.find("meta", property="og:image")
+        url_foto = og_img["content"].strip() if og_img and og_img.get("content") else ""
+        return "\n".join(paragraf[:8]), url_foto
     except Exception:
-        return ""
+        return "", ""
 
 def analisis_dengan_fallback(konten):
     error_terakhir = None
@@ -141,7 +144,7 @@ def proses_berita():
             if tautan in riwayat:
                 continue
 
-            isi_lengkap = ambil_isi_artikel(tautan)
+            isi_lengkap, url_foto = ambil_isi_dan_foto_artikel(tautan)
             konten = f"Judul: {entri.title}\nRingkasan: {entri.get('summary', '')}\nIsi Berita:\n{isi_lengkap}"
 
             try:
@@ -175,7 +178,6 @@ def proses_berita():
                 if sukses_tg:
                     berita_terkirim += 1
 
-                # Unggah video hanya jika kuota sesi & kuota harian (maks 5/hari) masih tersedia
                 sukses_yt = True
                 if (
                     video_sesi_ini < MAKS_VIDEO_PER_SESI
@@ -183,11 +185,18 @@ def proses_berita():
                     and os.environ.get("YOUTUBE_REFRESH_TOKEN")
                 ):
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
+                    kata_kunci_gambar = data.get("kata_kunci_gambar") or data["judul"]
                     ringkasan_layar = (
                         f"INTI BERITA:\n{data['terjemahan_jujur']}\n\n"
                         f"SAHAM TERDAMPAK: (+){pos} | (-){neg}"
                     )
-                    sukses_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan_layar)
+                    sukses_yt = buat_dan_unggah_shorts(
+                        data["judul"],
+                        naskah,
+                        ringkasan_layar,
+                        url_foto=url_foto,
+                        kata_kunci_gambar=kata_kunci_gambar
+                    )
                     if sukses_yt:
                         video_sesi_ini += 1
                         video_hari_ini += 1
