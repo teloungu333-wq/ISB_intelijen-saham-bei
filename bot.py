@@ -1,6 +1,7 @@
 import os
 import time
 import json
+from datetime import datetime, timezone, timedelta
 import feedparser
 import requests
 from bs4 import BeautifulSoup
@@ -12,8 +13,11 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 TOKEN_TELEGRAM = os.environ["TELEGRAM_TOKEN"].strip()
 ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT = "riwayat.txt"
+FILE_KUOTA = "kuota_harian.json"
 
-# Daftar model Gemini aktif berurutan (Utama -> Cadangan 1 -> Cadangan 2)
+MAKS_VIDEO_PER_SESI = 1      # Maksimal 1 video per sesi 30 menit agar jadwal tayang teratur
+MAKS_VIDEO_PER_HARI = 5      # Batas ketat maksimal 5 video Shorts per hari (WIB)
+
 DAFTAR_MODEL_GEMINI = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
@@ -49,6 +53,27 @@ Jika berita memiliki dampak nyata ke ekonomi atau saham BEI, balas HANYA dalam f
   "naskah_video": "Naskah narasi lisan 60-85 kata (durasi 35-45 detik) bergaya presenter berita pasar modal yang lugas, tanpa emoji atau tanda baca aneh"
 }
 """
+
+def tanggal_hari_ini_wib():
+    wib = timezone(timedelta(hours=7))
+    return datetime.now(wib).strftime("%Y-%m-%d")
+
+def muat_kuota_harian():
+    hari_ini = tanggal_hari_ini_wib()
+    if os.path.exists(FILE_KUOTA):
+        try:
+            with open(FILE_KUOTA, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("tanggal") == hari_ini:
+                return int(data.get("jumlah", 0))
+        except Exception:
+            pass
+    return 0
+
+def simpan_kuota_harian(jumlah):
+    hari_ini = tanggal_hari_ini_wib()
+    with open(FILE_KUOTA, "w", encoding="utf-8") as f:
+        json.dump({"tanggal": hari_ini, "jumlah": int(jumlah)}, f)
 
 def muat_riwayat():
     if os.path.exists(FILE_RIWAYAT):
@@ -102,9 +127,11 @@ def kirim_telegram(pesan):
 
 def proses_berita():
     riwayat = muat_riwayat()
+    video_hari_ini = muat_kuota_harian()
     berita_terkirim = 0
-    video_terunggah = 0
-    MAKS_VIDEO_PER_SESI = 2
+    video_sesi_ini = 0
+
+    print(f"[INFO KUOTA] Video terunggah hari ini ({tanggal_hari_ini_wib()}): {video_hari_ini}/{MAKS_VIDEO_PER_HARI}")
 
     for url in RSS_FEEDS:
         umpan = feedparser.parse(url)
@@ -148,8 +175,13 @@ def proses_berita():
                 if sukses_tg:
                     berita_terkirim += 1
 
+                # Unggah video hanya jika kuota sesi & kuota harian (maks 5/hari) masih tersedia
                 sukses_yt = True
-                if video_terunggah < MAKS_VIDEO_PER_SESI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
+                if (
+                    video_sesi_ini < MAKS_VIDEO_PER_SESI
+                    and video_hari_ini < MAKS_VIDEO_PER_HARI
+                    and os.environ.get("YOUTUBE_REFRESH_TOKEN")
+                ):
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
                     ringkasan_layar = (
                         f"INTI BERITA:\n{data['terjemahan_jujur']}\n\n"
@@ -157,7 +189,10 @@ def proses_berita():
                     )
                     sukses_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan_layar)
                     if sukses_yt:
-                        video_terunggah += 1
+                        video_sesi_ini += 1
+                        video_hari_ini += 1
+                        simpan_kuota_harian(video_hari_ini)
+                        print(f"[INFO KUOTA] Kuota harian diperbarui: {video_hari_ini}/{MAKS_VIDEO_PER_HARI}")
 
                 if sukses_tg and sukses_yt:
                     simpan_riwayat(tautan)
