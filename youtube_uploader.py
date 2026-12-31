@@ -45,61 +45,45 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
     file_video = "shorts_bursa.mp4"
 
     try:
-        # 1. Buat suara narasi
         asyncio.run(buat_audio(naskah_video, file_audio))
         audio = AudioFileClip(file_audio)
         durasi = min(audio.duration + 0.5, 58.0)
 
-        # 2. Siapkan aset teks & font untuk animasi frame-by-frame
         lebar, tinggi = 1080, 1920
-        font_tag = muat_font(36, tebal=True)
-        font_judul = muat_font(58, tebal=True)
-        font_isi = muat_font(42, tebal=False)
-        font_sub = muat_font(44, tebal=True)
-        font_disc = muat_font(27, tebal=False)
+        font_tag = muat_font(34, tebal=True)
+        font_judul = muat_font(54, tebal=True)
+        font_isi = muat_font(38, tebal=False)
+        font_sub = muat_font(42, tebal=True)
+        font_disc = muat_font(25, tebal=False)
 
-        baris_judul = textwrap.wrap(judul.upper(), width=25)[:4]
-        baris_isi = textwrap.wrap(ringkasan_layar, width=36)[:10]
+        baris_judul = textwrap.wrap(judul.upper(), width=26)[:4]
+        baris_isi = textwrap.wrap(ringkasan_layar, width=38)[:8]
         jadwal_subtitel = bagi_subtitel(naskah_video, durasi)
 
-        # 3. Fungsi pembuat setiap frame animasi pada waktu t (detik)
         def render_frame(t):
             img = Image.new("RGB", (lebar, tinggi), color=(11, 18, 32))
             draw = ImageDraw.Draw(img)
 
-            # Aksen latar lembut (kotak kartu halus)
-            draw.rounded_rectangle([(55, 195), (lebar - 55, 580)], radius=24, fill=(18, 29, 50))
-            draw.rounded_rectangle([(55, 610), (lebar - 55, 1290)], radius=24, fill=(16, 26, 45))
-
-            # Progress bar hijau berjalan di paling atas layar
+            # Progress bar hijau berjalan di paling atas
             lebar_progress = int((t / durasi) * lebar)
-            draw.rectangle([(0, 0), (lebar, 18)], fill=(30, 45, 70))
-            draw.rectangle([(0, 0), (lebar_progress, 18)], fill=(0, 230, 170))
-            draw.rectangle([(0, tinggi - 20), (lebar, tinggi)], fill=(0, 200, 150))
+            draw.rectangle([(0, 0), (lebar, 16)], fill=(30, 45, 70))
+            draw.rectangle([(0, 0), (lebar_progress, 16)], fill=(0, 230, 170))
 
-            # Header Channel dengan indikator LIVE/UPDATE berkedip halus
+            # Header Channel
             warna_dot = (0, 240, 175) if int(t * 2) % 2 == 0 else (0, 140, 105)
-            draw.ellipse([(80, 118), (104, 142)], fill=warna_dot)
-            draw.text((120, 110), "RADAR BURSA ID  |  INTELIJEN PASAR", font=font_tag, fill=(0, 230, 170))
+            draw.ellipse([(70, 98), (92, 120)], fill=warna_dot)
+            draw.text((110, 90), "RADAR BURSA ID  |  INTELIJEN PASAR", font=font_tag, fill=(0, 230, 170))
 
-            # Animasi 1: Judul Utama meluncur masuk (0.0 - 0.5 detik)
+            # Kartu Judul Utama (Area Atas: y 165 - 510)
+            draw.rounded_rectangle([(55, 165), (lebar - 55, 510)], radius=22, fill=(18, 29, 50))
             progres_judul = min(t / 0.45, 1.0)
-            geser_x_judul = int((1 - progres_judul) * -120)
-            y_pos = 220
+            geser_x_judul = int((1 - progres_judul) * -100)
+            y_pos = 190
             for baris in baris_judul:
-                draw.text((85 + geser_x_judul, y_pos), baris, font=font_judul, fill=(255, 255, 255))
-                y_pos += 76
+                draw.text((80 + geser_x_judul, y_pos), baris, font=font_judul, fill=(255, 255, 255))
+                y_pos += 72
 
-            # Animasi 2: Ringkasan Analisis muncul bertahap (mulai detik ke-0.6)
-            if t >= 0.5:
-                progres_isi = min((t - 0.5) / 0.6, 1.0)
-                geser_y_isi = int((1 - progres_isi) * 40)
-                y_isi = 640 + geser_y_isi
-                for baris in baris_isi:
-                    draw.text((85, y_isi), baris, font=font_isi, fill=(215, 228, 245))
-                    y_isi += 60
-
-            # Animasi 3: Subtitel Dinamis mengikuti narasi suara (posisi tengah-bawah)
+            # Subtitel Dinamis dipindah ke Tengah-Atas (y 535 - 705) agar bebas dari tombol YouTube
             teks_aktif = ""
             for mulai, selesai, teks_s in jadwal_subtitel:
                 if mulai <= t <= selesai:
@@ -107,37 +91,42 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar):
                     break
 
             if teks_aktif:
-                draw.rounded_rectangle([(70, 1330), (lebar - 70, 1525)], radius=20, fill=(0, 175, 130))
-                baris_sub = textwrap.wrap(teks_aktif, width=30)[:2]
-                y_sub = 1365 if len(baris_sub) == 2 else 1395
+                draw.rounded_rectangle([(55, 535), (lebar - 55, 705)], radius=18, fill=(0, 185, 138))
+                baris_sub = textwrap.wrap(teks_aktif, width=32)[:2]
+                y_sub = 562 if len(baris_sub) == 2 else 592
                 for b_sub in baris_sub:
                     bbox = draw.textbbox((0, 0), b_sub, font=font_sub)
                     w_teks = bbox[2] - bbox[0]
                     x_tengah = (lebar - w_teks) // 2
                     draw.text((x_tengah, y_sub), b_sub, font=font_sub, fill=(10, 18, 30))
-                    y_sub += 56
+                    y_sub += 52
 
-            # Kotak & Teks Disclaimer permanen di bagian bawah layar
-            draw.rounded_rectangle([(70, 1620), (lebar - 70, 1750)], radius=16, fill=(24, 36, 58))
-            teks_disc = "DISCLAIMER: Konten ini bersifat edukasi & analisis informasi pasar modal, bukan ajakan membeli atau menjual saham. Keputusan investasi tanggung jawab pribadi."
-            y_disc = 1635
-            for baris_d in textwrap.wrap(teks_disc, width=58)[:3]:
-                draw.text((90, y_disc), baris_d, font=font_disc, fill=(245, 195, 65))
+            # Kartu Ringkasan Analisis (Area Tengah: y 730 - 1270, diberi margin kanan agar aman dari tombol Like/Komen)
+            draw.rounded_rectangle([(55, 730), (lebar - 140, 1270)], radius=22, fill=(16, 26, 45))
+            if t >= 0.5:
+                progres_isi = min((t - 0.5) / 0.6, 1.0)
+                geser_y_isi = int((1 - progres_isi) * 35)
+                y_isi = 755 + geser_y_isi
+                for baris in baris_isi:
+                    draw.text((80, y_isi), baris, font=font_isi, fill=(215, 228, 245))
+                    y_isi += 56
+
+            # Kotak Disclaimer dinaikkan ke atas zona aman Shorts (y 1295 - 1425, di atas nama channel & judul YT)
+            draw.rounded_rectangle([(55, 1295), (lebar - 140, 1425)], radius=16, fill=(24, 36, 58))
+            teks_disc = "DISCLAIMER: Konten ini bersifat edukasi & analisis pasar modal, bukan ajakan jual/beli saham. Keputusan investasi tanggung jawab pribadi."
+            y_disc = 1310
+            for baris_d in textwrap.wrap(teks_disc, width=52)[:3]:
+                draw.text((75, y_disc), baris_d, font=font_disc, fill=(245, 195, 65))
                 y_disc += 34
-
-            # Footer ajakan subscribe
-            draw.text((80, 1785), "Subscribe Radar Bursa ID untuk sinyal saham harian", font=font_tag, fill=(145, 165, 190))
 
             return np.array(img)
 
-        # 4. Render video beranimasi + audio
         video_final = VideoClip(render_frame, duration=durasi).with_audio(audio)
         video_final.write_videofile(file_video, fps=24, codec="libx264", audio_codec="aac", logger=None)
 
         audio.close()
         video_final.close()
 
-        # 5. Autentikasi & Unggah ke YouTube Shorts
         bagian_uri = ["https://", "oauth2", ".", "googleapis", ".com/", "token"]
         token_uri = "".join(bagian_uri)
 
