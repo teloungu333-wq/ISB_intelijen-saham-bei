@@ -11,8 +11,9 @@ permissions:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Ambil Kode
+      - name: Ambil Kode Repositori
         uses: actions/checkout@v4
 
       - name: Siapkan Python
@@ -20,8 +21,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Instal Library
-        run: pip install feedparser requests google-genai beautifulsoup4 edge-tts moviepy Pillow google-api-python-client google-auth-oauthlib
+      - name: Install Library
+        run: |
+          python -m pip install --upgrade pip
+          pip install feedparser requests beautifulsoup4 google-genai edge-tts moviepy Pillow numpy google-auth google-auth-oauthlib google-api-python-client
 
       - name: Jalankan Otak AI
         env:
@@ -35,8 +38,8 @@ jobs:
 
       - name: Simpan Memori Anti-Duplikat
         run: |
-          git config --local user.email "bot@github.com"
-          git config --local user.name "Bot Intelijen"
-          git add riwayat.txt
-          git commit -m "Perbarui riwayat berita" || exit 0
-          git push
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          touch riwayat.txt kuota_harian.json
+          git add riwayat.txt kuota_harian.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update riwayat dan kuota harian" && git push)
