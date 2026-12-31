@@ -15,19 +15,19 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 RSS_FEEDS = [
     {
         "sumber": "ANTARA Ekonomi",
-        "url": "https://www.antaranews.com/rss/ekonomi.xml"
+        "url": "https://antaranews.com"
     },
     {
         "sumber": "ANTARA Bisnis",
-        "url": "https://www.antaranews.com/rss/ekonomi-bisnis.xml"
+        "url": "https://antaranews.com"
     },
     {
         "sumber": "ANTARA Hukum & Regulasi",
-        "url": "https://www.antaranews.com/rss/hukum.xml"
+        "url": "https://antaranews.com"
     },
     {
         "sumber": "CNBC Indonesia News",
-        "url": "https://www.cnbcindonesia.com/news/rss"
+        "url": "https://cnbcindonesia.com"
     },
     {
         "sumber": "Google News Peluang Usaha & UMKM",
@@ -127,7 +127,7 @@ def saring_peluang_bisnis_jasa(daftar_artikel):
 
     try:
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-2.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
