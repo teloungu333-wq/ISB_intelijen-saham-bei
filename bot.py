@@ -16,9 +16,9 @@ KODE_REFERRAL_BIONS = "IJAAR0159"
 LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 
 MAX_VIDEO_PER_SESI = 1
-MAX_VIDEO_PER_HARI = 5
+MAX_VIDEO_PER_HARI = 3
 
-DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.0-flash"]
+DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"]
 
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
@@ -116,6 +116,7 @@ def proses_berita():
     riwayat = muat_riwayat()
     video_hari_ini = muat_kuota()
     berita_ok, video_sesi = 0, 0
+    youtube_penuh = False
 
     print(f"[INFO KUOTA] Video terunggah hari ini ({tanggal_wib()}): {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
 
@@ -172,16 +173,24 @@ def proses_berita():
                     berita_ok += 1
 
                 ok_yt = True
-                if video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
+                if not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
                     kunci_gbr = data.get("kata_kunci_gambar") or data["judul"]
                     ringkasan = f"INTI BERITA: {data['terjemahan_jujur']}\nSAHAM TERDAMPAK: (+){pos} | (-){neg}"
-                    ok_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan, url_foto=foto, kata_kunci_gambar=kunci_gbr)
-                    if ok_yt:
+                    hasil_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan, url_foto=foto, kata_kunci_gambar=kunci_gbr)
+                    if hasil_yt == "LIMIT":
+                        youtube_penuh = True
+                        ok_yt = False
+                        simpan_kuota(MAX_VIDEO_PER_HARI)
+                        print("[INFO KUOTA] Batas upload harian YouTube tercapai. Menghentikan render video untuk sesi ini.")
+                    elif hasil_yt is True:
+                        ok_yt = True
                         video_sesi += 1
                         video_hari_ini += 1
                         simpan_kuota(video_hari_ini)
                         print(f"[INFO KUOTA] Kuota diperbarui: {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
+                    else:
+                        ok_yt = False
 
                 if ok_tg and ok_yt:
                     simpan_riwayat(tautan)
