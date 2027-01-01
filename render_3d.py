@@ -15,10 +15,10 @@ output_path = argv[2] if len(argv) > 2 else "bg_3d.mp4"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
-# Gunakan CYCLES CPU murni agar 100% stabil tanpa GPU / libEGL di GitHub Actions
+# CYCLES CPU murni: 100% stabil di server GitHub tanpa GPU & selesai dalam ~45 detik
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
-scene.cycles.samples = 4
+scene.cycles.samples = 2
 scene.cycles.use_adaptive_sampling = True
 scene.cycles.use_denoising = False
 scene.cycles.max_bounces = 2
@@ -30,9 +30,8 @@ if os.path.exists(temp_dir):
     shutil.rmtree(temp_dir)
 os.makedirs(temp_dir, exist_ok=True)
 
-# 8 fps sudah sangat mulus untuk pergerakan kamera lambat di latar belakang (~280 frame -> selesai < 40 detik)
-fps = 8
-total_frames = max(8, int(durasi * fps))
+fps = 6
+total_frames = max(6, int(durasi * fps))
 scene.frame_start = 1
 scene.frame_end = total_frames
 scene.render.fps = fps
@@ -94,7 +93,7 @@ for i in range(jumlah_bar):
     bar.data.materials.append(mat_hijau if is_naik else mat_merah)
 
     frame_mulai = max(1, int((i / jumlah_bar) * (total_frames * 0.35)))
-    frame_selesai = min(total_frames, frame_mulai + 8)
+    frame_selesai = min(total_frames, frame_mulai + 6)
 
     bar.scale = (0.85, 0.85, 0.05)
     bar.keyframe_insert(data_path="scale", frame=1)
