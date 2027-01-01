@@ -12,7 +12,7 @@ ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT, FILE_KUOTA = "riwayat.txt", "kuota_harian.json"
 
 # Kode Referral BIONS (Aman, hanya memakai Customer ID)
-KODE_REFERRAL_BIONS = "IJAAR0159"
+KODE_REFERRAL_BIONS = "23AA88059"
 LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 
 MAX_VIDEO_PER_SESI = 1
