@@ -13,13 +13,13 @@ async def buat_audio(teks, file_audio="narasi.mp3"):
     file_mentah = "narasi_mentah.mp3"
     for i in range(3):
         try:
-            await edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+16%", pitch="+2Hz").save(file_mentah)
+            await edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+6%", pitch="+1Hz").save(file_mentah)
             suara = AudioSegment.from_mp3(file_mentah)
             potongan = split_on_silence(
                 suara,
-                min_silence_len=220,
-                silence_thresh=suara.dBFS - 16,
-                keep_silence=60
+                min_silence_len=380,
+                silence_thresh=suara.dBFS - 18,
+                keep_silence=120
             )
             if potongan:
                 suara_padat = AudioSegment.empty()
@@ -89,7 +89,7 @@ def tempel_foto_proporsional(kanvas, foto, kotak, skala=1.0, fokus_atas=True):
     ff = fr.crop(((wz - wt) // 2, (hz - ht) // 2, (wz + wt) // 2, (hz + ht) // 2))
 
     mask = Image.new("L", (wt, ht), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (wt, ht)], radius=26, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (wt, ht)], radius=20, fill=255)
     kanvas.paste(bg_blur, (x1, y1), mask)
     kanvas.paste(ff, (x1, y1), mask)
 
@@ -98,7 +98,7 @@ def render_latar_3d(durasi, sentimen, file_bg_3d="bg_3d.mp4"):
         if os.path.exists(file_bg_3d):
             os.remove(file_bg_3d)
         cmd = ["blender", "--background", "--python", "render_3d.py", "--", str(durasi), sentimen, file_bg_3d]
-        subprocess.run(cmd, check=True, timeout=600)
+        subprocess.run(cmd, check=True, timeout=120)
         if os.path.exists(file_bg_3d):
             return VideoFileClip(file_bg_3d)
     except Exception as e:
@@ -111,7 +111,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
     try:
         asyncio.run(buat_audio(naskah_video, file_audio))
         audio = AudioFileClip(file_audio)
-        durasi = min(audio.duration + 0.4, 58.0)
+        durasi = min(audio.duration + 0.5, 58.0)
 
         ps = re.search(r"\(\+\)\s*([^\|\n]+)", ringkasan_layar)
         ng = re.search(r"\(-\)\s*([^\|\n]+)", ringkasan_layar)
@@ -137,13 +137,13 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             amp.append(min(rms * 6.5, 1.0))
 
         lebar, tinggi = 1080, 1920
-        f_tag, f_babak = muat_font(30, True), muat_font(26, True)
-        f_jdl, f_isi = muat_font(42, True), muat_font(36, False)
-        f_shm, f_sub, f_disc = muat_font(42, True), muat_font(54, True), muat_font(22, False)
+        f_tag, f_babak = muat_font(26, True), muat_font(22, True)
+        f_jdl, f_isi = muat_font(37, True), muat_font(32, False)
+        f_shm, f_sub, f_disc = muat_font(38, True), muat_font(48, True), muat_font(21, False)
 
         inti = ringkasan_layar.split("SAHAM TERDAMPAK:")[0].replace("INTI BERITA:", "").strip()
-        b_jdl = textwrap.wrap(judul.upper(), width=28)[:3]
-        b_isi = textwrap.wrap(inti, width=32)[:6]
+        b_jdl = textwrap.wrap(judul.upper(), width=33)[:3]
+        b_isi = textwrap.wrap(inti, width=38)[:6]
 
         kata_list = naskah_video.split()
         grup_sub = [kata_list[i:i+3] for i in range(0, len(kata_list), 3)]
@@ -156,87 +156,101 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
                 ts_3d = min(t, max(0, clip_3d.duration - 0.05))
                 frame_3d = clip_3d.get_frame(ts_3d)
                 img = Image.fromarray(frame_3d).resize((lebar, tinggi), Image.Resampling.BILINEAR).convert("RGBA")
-                overlay = Image.new("RGBA", (lebar, tinggi), (8, 12, 24, 95))
+                overlay = Image.new("RGBA", (lebar, tinggi), (8, 12, 24, 55))
                 img = Image.alpha_composite(img, overlay)
             else:
                 img = Image.new("RGBA", (lebar, tinggi), (9, 14, 26, 255))
 
             d = ImageDraw.Draw(img)
 
-            d.rectangle([(0, 0), (lebar, 14)], fill=(20, 30, 52, 220))
-            d.rectangle([(0, 0), (int((t / durasi) * lebar), 14)], fill=(0, 240, 180, 255))
+            # Bar Progres Tipis Paling Atas
+            d.rectangle([(0, 0), (lebar, 12)], fill=(20, 30, 52, 220))
+            d.rectangle([(0, 0), (int((t / durasi) * lebar), 12)], fill=(0, 240, 180, 255))
+
+            # Koordinat Horizontal Simetris Kiri-Kanan (Margin 50px di kedua sisi)
+            lk = 50
+            rk = lebar - 50
+
+            # 1. HEADER DI AREA TENGAH ATAS (y = 430..488)
             a_dot = (255, 65, 85, 255) if int(t * 2.5) % 2 == 0 else (150, 35, 45, 255)
-            d.ellipse([(55, 70), (77, 92)], fill=a_dot)
-            d.text((92, 64), "RADAR BURSA ID  |  3D INTELIJEN PASAR", font=f_tag, fill=(0, 235, 175, 255))
+            d.ellipse([(lk, 435), (lk + 20, 455)], fill=a_dot)
+            d.text((lk + 32, 430), "RADAR BURSA ID  |  3D INTELIJEN PASAR", font=f_tag, fill=(0, 235, 175, 255))
 
             slide = 1 if t < t1 else (2 if t < t2 else 3)
             for idx in (1, 2, 3):
-                d.rounded_rectangle([(55 + (idx - 1) * 39, 122), (83 + (idx - 1) * 39, 132)], 5, fill=(0, 230, 175, 255) if idx == slide else (50, 70, 100, 200))
+                d.rounded_rectangle([(lk + (idx - 1) * 36, 474), (lk + 26 + (idx - 1) * 36, 483)], 4, fill=(0, 230, 175, 255) if idx == slide else (60, 80, 110, 200))
 
-            rk = lebar - 175
-            d.rounded_rectangle([(50, 155), (rk, 760)], 26, fill=(12, 20, 38, 210), outline=(45, 95, 165, 230), width=3)
+            # 2. KARTU BERITA UTAMA SIMETRIS DI TENGAH LAYAR (y = 502..1010)
+            d.rounded_rectangle([(lk, 502), (rk, 1010)], 24, fill=(12, 20, 38, 220), outline=(45, 95, 165, 230), width=3)
 
             if slide == 1:
                 if img_slide_1:
-                    tempel_foto_proporsional(img, img_slide_1, (70, 172, rk - 20, 515), 1.0 + (t / max(t1, 0.1)) * 0.08, True)
-                    lbl = (kata_kunci_gambar or "SOROTAN PASAR").upper()[:26]
-                    d.rounded_rectangle([(84, 452), (114 + len(lbl) * 15, 492)], 10, fill=(10, 18, 30, 230))
-                    d.text((98, 457), lbl, font=f_babak, fill=(0, 235, 175, 255))
-                    yp = 530
+                    tempel_foto_proporsional(img, img_slide_1, (lk + 18, 518, rk - 18, 795), 1.0 + (t / max(t1, 0.1)) * 0.08, True)
+                    lbl = (kata_kunci_gambar or "SOROTAN PASAR").upper()[:28]
+                    lebar_lbl = min((rk - lk) - 60, 32 + len(lbl) * 14)
+                    d.rounded_rectangle([(lk + 32, 742), (lk + 32 + lebar_lbl, 780)], 8, fill=(10, 18, 30, 235))
+                    d.text((lk + 44, 747), lbl, font=f_babak, fill=(0, 235, 175, 255))
+                    yp = 815
                 else:
-                    yp = 210
+                    yp = 555
                 for b in b_jdl:
-                    d.text((72, yp), b, font=f_jdl, fill=(240, 248, 255, 255))
-                    yp += 58
+                    d.text((lk + 22, yp), b, font=f_jdl, fill=(240, 248, 255, 255))
+                    yp += 50
             elif slide == 2:
-                d.rounded_rectangle([(75, 182), (430, 230)], 12, fill=(0, 210, 155, 255))
-                d.text((92, 191), "FAKTA & ALIRAN UANG", font=f_babak, fill=(12, 18, 30, 255))
-                yi = 255
+                d.rounded_rectangle([(lk + 22, 524), (lk + 345, 568)], 10, fill=(0, 210, 155, 255))
+                d.text((lk + 38, 532), "FAKTA & ALIRAN UANG", font=f_babak, fill=(12, 18, 30, 255))
+                yi = 592
                 for b in b_isi:
-                    d.text((75, yi), b, font=f_isi, fill=(230, 242, 255, 255))
-                    yi += 54
+                    d.text((lk + 22, yi), b, font=f_isi, fill=(230, 242, 255, 255))
+                    yi += 46
             else:
-                d.rounded_rectangle([(75, 182), (430, 230)], 12, fill=(90, 175, 255, 255))
-                d.text((92, 191), "RADAR EMITEN TERKAIT", font=f_babak, fill=(12, 18, 30, 255))
+                d.rounded_rectangle([(lk + 22, 524), (lk + 355, 568)], 10, fill=(90, 175, 255, 255))
+                d.text((lk + 38, 532), "RADAR EMITEN TERKAIT", font=f_babak, fill=(12, 18, 30, 255))
 
-                d.rounded_rectangle([(75, 260), (rk - 25, 465)], 20, fill=(14, 72, 56, 220), outline=(0, 210, 170, 255), width=2)
-                d.text((100, 285), "BERPOTENSI POSITIF", font=f_babak, fill=(130, 255, 215, 255))
-                d.text((100, 345), s_pos[:22], font=f_shm, fill=(255, 255, 255, 255))
+                d.rounded_rectangle([(lk + 22, 592), (rk - 22, 765)], 18, fill=(14, 72, 56, 225), outline=(0, 210, 170, 255), width=2)
+                d.text((lk + 44, 612), "BERPOTENSI POSITIF", font=f_babak, fill=(130, 255, 215, 255))
+                d.text((lk + 44, 662), s_pos[:26], font=f_shm, fill=(255, 255, 255, 255))
 
-                d.rounded_rectangle([(75, 490), (rk - 25, 695)], 20, fill=(92, 28, 38, 220), outline=(255, 110, 125, 255), width=2)
-                d.text((100, 515), "WASPADA / TERTEKAN", font=f_babak, fill=(255, 175, 185, 255))
-                d.text((100, 575), s_neg[:22], font=f_shm, fill=(255, 255, 255, 255))
+                d.rounded_rectangle([(lk + 22, 785), (rk - 22, 958)], 18, fill=(92, 28, 38, 225), outline=(255, 110, 125, 255), width=2)
+                d.text((lk + 44, 805), "WASPADA / TERTEKAN", font=f_babak, fill=(255, 175, 185, 255))
+                d.text((lk + 44, 855), s_neg[:26], font=f_shm, fill=(255, 255, 255, 255))
 
+            # 3. SUBTITLE DINAMIS SIMETRIS DI TENGAH (y = 1030..1160)
             if grup_sub:
                 gi = min(int(t / dur_grup), len(grup_sub) - 1)
                 gs = grup_sub[gi]
                 ka = min(int(((t - gi * dur_grup) / max(dur_grup, 0.01)) * len(gs)), len(gs) - 1)
 
-                d.rounded_rectangle([(50, 1180), (lebar - 50, 1340)], 24, fill=(10, 15, 28, 215), outline=(0, 220, 170, 180), width=2)
+                d.rounded_rectangle([(lk, 1030), (rk, 1160)], 22, fill=(10, 15, 28, 225), outline=(0, 220, 170, 190), width=2)
 
                 tw = sum(d.textbbox((0, 0), k + " ", font=f_sub)[2] for k in gs)
-                xk = max(70, (lebar - tw) // 2)
-                yk = 1230
+                xk = max(lk + 16, lk + ((rk - lk) - tw) // 2)
+                yk = 1068
                 for il, kt in enumerate(gs):
                     wk = d.textbbox((0, 0), kt + " ", font=f_sub)[2]
                     if il == ka:
-                        d.rounded_rectangle([(xk - 10, yk - 8), (xk + wk - 4, yk + 64)], 14, fill=(0, 235, 175, 255))
+                        d.rounded_rectangle([(xk - 8, yk - 6), (xk + wk - 4, yk + 56)], 12, fill=(0, 235, 175, 255))
                         d.text((xk, yk), kt, font=f_sub, fill=(10, 18, 30, 255))
                     else:
                         d.text((xk, yk), kt, font=f_sub, fill=(245, 250, 255, 255))
                     xk += wk
 
+            # 4. EQUALIZER AUDIO SIMETRIS DI TENGAH (y = 1198)
             lv = amp[min(int(t * fps), len(amp) - 1)]
-            for b in range(22):
-                bx = 95 + b * 34
-                tb = int(8 + lv * abs(math.sin(b * 0.45 + t * 10)) * 44)
-                d.rounded_rectangle([(bx, 1410 - tb // 2), (bx + 20, 1410 + tb // 2)], 7, fill=(0, 230, 175, 255))
+            total_bar = 22
+            lebar_eq = total_bar * 38
+            start_eq = (lebar - lebar_eq) // 2
+            for b in range(total_bar):
+                bx = start_eq + b * 38
+                tb = int(8 + lv * abs(math.sin(b * 0.45 + t * 10)) * 36)
+                d.rounded_rectangle([(bx, 1198 - tb // 2), (bx + 22, 1198 + tb // 2)], 6, fill=(0, 230, 175, 255))
 
-            d.rounded_rectangle([(50, 1470), (lebar - 50, 1585)], 16, fill=(18, 28, 48, 210))
-            yd = 1485
-            for bd in textwrap.wrap("DISCLAIMER: Konten ini bersifat edukasi & analisis pasar modal, bukan ajakan jual/beli.", width=54):
-                d.text((70, yd), bd, font=f_disc, fill=(160, 180, 210, 255))
-                yd += 32
+            # 5. DISCLAIMER SIMETRIS (y = 1238..1325)
+            d.rounded_rectangle([(lk, 1238), (rk, 1325)], 14, fill=(18, 28, 48, 215))
+            yd = 1250
+            for bd in textwrap.wrap("DISCLAIMER: Konten ini bersifat edukasi & analisis pasar modal, bukan ajakan jual/beli saham.", width=56):
+                d.text((lk + 18, yd), bd, font=f_disc, fill=(170, 190, 220, 255))
+                yd += 28
 
             return np.array(img.convert("RGB"))
 
