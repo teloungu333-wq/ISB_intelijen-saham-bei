@@ -21,10 +21,15 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Library
+      - name: Install Blender & FFmpeg untuk Visual 3D
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+
+      - name: Install Library Python
         run: |
           python -m pip install --upgrade pip
-          pip install feedparser requests beautifulsoup4 google-genai edge-tts moviepy Pillow numpy google-auth google-auth-oauthlib google-api-python-client
+          pip install feedparser requests beautifulsoup4 google-genai edge-tts moviepy Pillow numpy pydub google-auth google-api-python-client
 
       - name: Jalankan Otak AI
         env:
