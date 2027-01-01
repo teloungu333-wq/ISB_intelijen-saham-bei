@@ -18,7 +18,7 @@ LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 MAX_VIDEO_PER_SESI = 1
 MAX_VIDEO_PER_HARI = 5
 
-DAFTAR_MODEL_GEMINI = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
+DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.0-flash"]
 
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
@@ -107,7 +107,7 @@ def analisis_ai(konten):
     raise Exception(f"Semua model gagal: {err}")
 
 def kirim_telegram(pesan):
-    url = f"https://telegram.org{TOKEN_TELEGRAM}/sendMessage"
+    url = "".join(["https://", "api.telegram.org", f"/bot{TOKEN_TELEGRAM}/sendMessage"])
     res = requests.post(url, json={"chat_id": ID_CHAT, "text": pesan, "disable_web_page_preview": True})
     print("Status Telegram:", res.status_code)
     return res.status_code == 200
