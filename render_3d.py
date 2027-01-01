@@ -15,33 +15,29 @@ output_path = argv[2] if len(argv) > 2 else "bg_3d.mp4"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
-# Kompatibilitas Engine Render Blender 5.0+
-try:
-    scene.render.engine = 'BLENDER_EEVEE_NEXT'
-except Exception:
-    scene.render.engine = 'BLENDER_EEVEE'
+# Gunakan CYCLES CPU murni agar 100% stabil tanpa GPU / libEGL di GitHub Actions
+scene.render.engine = 'CYCLES'
+scene.cycles.device = 'CPU'
+scene.cycles.samples = 4
+scene.cycles.use_adaptive_sampling = True
+scene.cycles.use_denoising = False
+scene.cycles.max_bounces = 2
+scene.cycles.diffuse_bounces = 1
+scene.cycles.glossy_bounces = 1
 
-if hasattr(scene, 'eevee'):
-    if hasattr(scene.eevee, 'taa_render_samples'):
-        scene.eevee.taa_render_samples = 2
-    if hasattr(scene.eevee, 'use_gtao'):
-        scene.eevee.use_gtao = False
-    if hasattr(scene.eevee, 'use_ssr'):
-        scene.eevee.use_ssr = False
-
-# Siapkan folder sementara untuk urutan gambar JPEG (Kompatibel Blender 5.0.1)
 temp_dir = "/tmp/frames_3d"
 if os.path.exists(temp_dir):
     shutil.rmtree(temp_dir)
 os.makedirs(temp_dir, exist_ok=True)
 
-fps = 12
-total_frames = max(12, int(durasi * fps))
+# 8 fps sudah sangat mulus untuk pergerakan kamera lambat di latar belakang (~280 frame -> selesai < 40 detik)
+fps = 8
+total_frames = max(8, int(durasi * fps))
 scene.frame_start = 1
 scene.frame_end = total_frames
 scene.render.fps = fps
-scene.render.resolution_x = 450
-scene.render.resolution_y = 800
+scene.render.resolution_x = 360
+scene.render.resolution_y = 640
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = 'JPEG'
 scene.render.image_settings.quality = 85
@@ -55,7 +51,7 @@ if bg_node:
     bg_node.inputs[0].default_value = (0.02, 0.04, 0.08, 1.0)
     bg_node.inputs[1].default_value = 1.2
 
-def buat_material(nama, warna, emisi=2.2, metalik=0.5):
+def buat_material(nama, warna, emisi=2.5, metalik=0.5):
     mat = bpy.data.materials.new(name=nama)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -68,9 +64,9 @@ def buat_material(nama, warna, emisi=2.2, metalik=0.5):
             bsdf.inputs["Emission Strength"].default_value = emisi
     return mat
 
-mat_hijau = buat_material("Hijau", (0.05, 0.95, 0.5), emisi=2.0)
-mat_merah = buat_material("Merah", (1.0, 0.22, 0.28), emisi=2.0)
-mat_emas = buat_material("Emas", (1.0, 0.8, 0.15), emisi=1.4, metalik=0.8)
+mat_hijau = buat_material("Hijau", (0.05, 0.95, 0.5), emisi=2.2)
+mat_merah = buat_material("Merah", (1.0, 0.22, 0.28), emisi=2.2)
+mat_emas = buat_material("Emas", (1.0, 0.8, 0.15), emisi=1.5, metalik=0.8)
 mat_lantai = buat_material("Lantai", (0.04, 0.07, 0.14), emisi=0.1, metalik=0.6)
 
 bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, -2))
@@ -98,7 +94,7 @@ for i in range(jumlah_bar):
     bar.data.materials.append(mat_hijau if is_naik else mat_merah)
 
     frame_mulai = max(1, int((i / jumlah_bar) * (total_frames * 0.35)))
-    frame_selesai = min(total_frames, frame_mulai + 12)
+    frame_selesai = min(total_frames, frame_mulai + 8)
 
     bar.scale = (0.85, 0.85, 0.05)
     bar.keyframe_insert(data_path="scale", frame=1)
@@ -125,14 +121,13 @@ for k in range(6):
 
 bpy.ops.object.light_add(type='POINT', location=(0, -8, 10))
 lampu = bpy.context.active_object
-lampu.data.energy = 2200
+lampu.data.energy = 2500
 lampu.data.color = (0.5, 0.8, 1.0)
 
 bpy.ops.object.camera_add(location=(0, -13, 5.5))
 kamera = bpy.context.active_object
 scene.camera = kamera
 
-# Fokus kamera agar objek 3D tampil jelas di separuh layar bagian bawah
 bpy.ops.object.empty_add(type='PLAIN_AXES', location=(0, 0, 4.2))
 target = bpy.context.active_object
 constraint = kamera.constraints.new(type='TRACK_TO')
@@ -149,17 +144,14 @@ kamera.keyframe_insert(data_path="location", frame=int(total_frames * 0.5))
 kamera.location = (6.5, -12.5, 4.5)
 kamera.keyframe_insert(data_path="location", frame=total_frames)
 
-# 1. Render semua frame menjadi gambar JPEG
 bpy.ops.render.render(animation=True)
 
-# 2. Gabungkan urutan gambar JPEG menjadi MP4 menggunakan FFmpeg
 ffmpeg_cmd = [
     "ffmpeg", "-y", "-framerate", str(fps),
     "-i", os.path.join(temp_dir, "frame_%04d.jpg"),
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "22",
     output_path
 ]
 subprocess.run(ffmpeg_cmd, check=True)
 
-# 3. Bersihkan folder sementara
 shutil.rmtree(temp_dir, ignore_errors=True)
