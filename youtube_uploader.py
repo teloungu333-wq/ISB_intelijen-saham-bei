@@ -98,7 +98,7 @@ def render_latar_3d(durasi, sentimen, file_bg_3d="bg_3d.mp4"):
         if os.path.exists(file_bg_3d):
             os.remove(file_bg_3d)
         cmd = ["blender", "--background", "--python", "render_3d.py", "--", str(durasi), sentimen, file_bg_3d]
-        subprocess.run(cmd, check=True, timeout=120)
+        subprocess.run(cmd, check=True, timeout=180)
         if os.path.exists(file_bg_3d):
             return VideoFileClip(file_bg_3d)
     except Exception as e:
@@ -163,15 +163,13 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
 
             d = ImageDraw.Draw(img)
 
-            # Bar Progres Tipis Paling Atas
             d.rectangle([(0, 0), (lebar, 12)], fill=(20, 30, 52, 220))
             d.rectangle([(0, 0), (int((t / durasi) * lebar), 12)], fill=(0, 240, 180, 255))
 
-            # Koordinat Horizontal Simetris Kiri-Kanan (Margin 50px di kedua sisi)
             lk = 50
             rk = lebar - 50
 
-            # 1. HEADER DI AREA TENGAH ATAS (y = 430..488)
+            # 1. HEADER SIMETRIS DI TENGAH ATAS
             a_dot = (255, 65, 85, 255) if int(t * 2.5) % 2 == 0 else (150, 35, 45, 255)
             d.ellipse([(lk, 435), (lk + 20, 455)], fill=a_dot)
             d.text((lk + 32, 430), "RADAR BURSA ID  |  3D INTELIJEN PASAR", font=f_tag, fill=(0, 235, 175, 255))
@@ -180,7 +178,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             for idx in (1, 2, 3):
                 d.rounded_rectangle([(lk + (idx - 1) * 36, 474), (lk + 26 + (idx - 1) * 36, 483)], 4, fill=(0, 230, 175, 255) if idx == slide else (60, 80, 110, 200))
 
-            # 2. KARTU BERITA UTAMA SIMETRIS DI TENGAH LAYAR (y = 502..1010)
+            # 2. KARTU BERITA SIMETRIS DI TENGAH LAYAR
             d.rounded_rectangle([(lk, 502), (rk, 1010)], 24, fill=(12, 20, 38, 220), outline=(45, 95, 165, 230), width=3)
 
             if slide == 1:
@@ -215,7 +213,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
                 d.text((lk + 44, 805), "WASPADA / TERTEKAN", font=f_babak, fill=(255, 175, 185, 255))
                 d.text((lk + 44, 855), s_neg[:26], font=f_shm, fill=(255, 255, 255, 255))
 
-            # 3. SUBTITLE DINAMIS SIMETRIS DI TENGAH (y = 1030..1160)
+            # 3. SUBTITLE DINAMIS SIMETRIS
             if grup_sub:
                 gi = min(int(t / dur_grup), len(grup_sub) - 1)
                 gs = grup_sub[gi]
@@ -235,7 +233,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
                         d.text((xk, yk), kt, font=f_sub, fill=(245, 250, 255, 255))
                     xk += wk
 
-            # 4. EQUALIZER AUDIO SIMETRIS DI TENGAH (y = 1198)
+            # 4. EQUALIZER AUDIO SIMETRIS
             lv = amp[min(int(t * fps), len(amp) - 1)]
             total_bar = 22
             lebar_eq = total_bar * 38
@@ -245,7 +243,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
                 tb = int(8 + lv * abs(math.sin(b * 0.45 + t * 10)) * 36)
                 d.rounded_rectangle([(bx, 1198 - tb // 2), (bx + 22, 1198 + tb // 2)], 6, fill=(0, 230, 175, 255))
 
-            # 5. DISCLAIMER SIMETRIS (y = 1238..1325)
+            # 5. DISCLAIMER SIMETRIS
             d.rounded_rectangle([(lk, 1238), (rk, 1325)], 14, fill=(18, 28, 48, 215))
             yd = 1250
             for bd in textwrap.wrap("DISCLAIMER: Konten ini bersifat edukasi & analisis pasar modal, bukan ajakan jual/beli saham.", width=56):
@@ -277,7 +275,10 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
         print(f"[SUKSES YOUTUBE SHORTS] Video 3D terunggah! ID: {res.get('id')}")
         return True
     except Exception as e:
-        print(f"[GAGAL YOUTUBE SHORTS] Error: {e}")
+        pesan_err = str(e)
+        print(f"[GAGAL YOUTUBE SHORTS] Error: {pesan_err}")
+        if "uploadLimitExceeded" in pesan_err or "quotaExceeded" in pesan_err:
+            return "LIMIT"
         return False
     finally:
         for f in (file_audio, file_video, file_bg_3d):
