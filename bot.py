@@ -120,9 +120,15 @@ def proses_berita():
     print(f"[INFO KUOTA] Video terunggah hari ini ({tanggal_wib()}): {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
 
     for url in RSS_FEEDS:
+        if video_sesi >= MAX_VIDEO_PER_SESI:
+            break
+
         umpan = feedparser.parse(url)
         print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
-        for entri in umpan.entries[:20]:
+        for entri in umpan.entries[:10]:
+            if video_sesi >= MAX_VIDEO_PER_SESI:
+                break
+
             tautan = entri.link.strip()
             if tautan in riwayat:
                 continue
@@ -136,7 +142,7 @@ def proses_berita():
                     print("Berita dilewati AI:", entri.title)
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
-                    time.sleep(5)
+                    time.sleep(3)
                     continue
 
                 data = json.loads(hasil)
@@ -180,12 +186,15 @@ def proses_berita():
                 if ok_tg and ok_yt:
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
+                    if video_sesi >= MAX_VIDEO_PER_SESI:
+                        print("[INFO] 1 video berhasil terunggah pada sesi ini. Mengakhiri sesi lebih cepat untuk hemat kuota.")
+                        break
                 else:
                     print(f"[INFO] Tautan ditahan untuk dicoba ulang nanti: {tautan}")
-                time.sleep(5)
+                time.sleep(3)
             except Exception as e:
                 print(f"Kesalahan memproses '{entri.title}': {e}")
-                time.sleep(5)
+                time.sleep(3)
 
     if berita_ok == 0:
         print("Selesai: Tidak ada berita baru yang lolos filter pada sesi ini.")
