@@ -25,9 +25,9 @@ async def buat_audio(teks, file_audio="narasi.mp3"):
                 suara_padat = AudioSegment.empty()
                 for seg in potongan:
                     suara_padat += seg
-                suara_padat.export(file_audio, format="mp3")
+                suara_padat.export(file_audio, format="mp3", bitrate="192k")
             else:
-                suara.export(file_audio, format="mp3")
+                suara.export(file_audio, format="mp3", bitrate="192k")
 
             if os.path.exists(file_mentah):
                 os.remove(file_mentah)
@@ -50,7 +50,7 @@ def muat_font(ukuran, tebal=False):
 def cari_gambar_wikimedia(kata_kunci):
     try:
         url = "".join(["https://", "commons.wikimedia.org", "/w/api.php"])
-        params = {"action": "query", "generator": "search", "gsrsearch": f"filetype:bitmap {kata_kunci}", "gsrnamespace": 6, "gsrlimit": 5, "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 1000, "format": "json"}
+        params = {"action": "query", "generator": "search", "gsrsearch": f"filetype:bitmap {kata_kunci}", "gsrnamespace": 6, "gsrlimit": 5, "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 1200, "format": "json"}
         headers = {"User-Agent": "RadarBursa3DBot/1.0"}
         pages = requests.get(url, params=params, headers=headers, timeout=8).json().get("query", {}).get("pages", {})
         for pg in pages.values():
@@ -97,9 +97,11 @@ def render_latar_3d(durasi, sentimen, file_bg_3d="bg_3d.mp4"):
     try:
         if os.path.exists(file_bg_3d):
             os.remove(file_bg_3d)
-        cmd = ["blender", "--background", "--python", "render_3d.py", "--", str(durasi), sentimen, file_bg_3d]
-        subprocess.run(cmd, check=True, timeout=180)
+        bin_blender = "/snap/bin/blender" if os.path.exists("/snap/bin/blender") else "blender"
+        cmd = [bin_blender, "--background", "--python", "render_3d.py", "--", str(durasi), sentimen, file_bg_3d]
+        subprocess.run(cmd, check=True, timeout=300)
         if os.path.exists(file_bg_3d):
+            print("[SUKSES BLENDER] Latar 3D berhasil dirender!")
             return VideoFileClip(file_bg_3d)
     except Exception as e:
         print(f"[INFO] Render 3D dilewati, beralih ke latar cadangan: {e}")
@@ -125,7 +127,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
         img_wiki = cari_gambar_wikimedia(kata_kunci_gambar or judul)
         img_slide_1 = img_berita if img_berita is not None else img_wiki
 
-        fps = 24
+        fps = 30
         amp = []
         for f in range(int(durasi * fps) + 2):
             ts = min(f / fps, audio.duration - 0.05)
@@ -155,7 +157,7 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             if clip_3d is not None:
                 ts_3d = min(t, max(0, clip_3d.duration - 0.05))
                 frame_3d = clip_3d.get_frame(ts_3d)
-                img = Image.fromarray(frame_3d).resize((lebar, tinggi), Image.Resampling.BILINEAR).convert("RGBA")
+                img = Image.fromarray(frame_3d).resize((lebar, tinggi), Image.Resampling.LANCZOS).convert("RGBA")
                 overlay = Image.new("RGBA", (lebar, tinggi), (8, 12, 24, 55))
                 img = Image.alpha_composite(img, overlay)
             else:
@@ -253,7 +255,16 @@ def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", ka
             return np.array(img.convert("RGB"))
 
         vf = VideoClip(render_frame, duration=durasi).with_audio(audio)
-        vf.write_videofile(file_video, fps=fps, codec="libx264", audio_codec="aac", logger=None)
+        vf.write_videofile(
+            file_video,
+            fps=fps,
+            codec="libx264",
+            audio_codec="aac",
+            bitrate="8000k",
+            audio_bitrate="192k",
+            preset="medium",
+            logger=None
+        )
         audio.close()
         vf.close()
         if clip_3d is not None:
