@@ -1,0 +1,48 @@
+name: Radar Keterbukaan CSR & Regulasi
+
+on:
+  schedule:
+    # Berjalan 2 kali sehari pada jam kerja (09:00 WIB dan 15:00 WIB)
+    - cron: '0 2,8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-git-push
+  cancel-in-progress: false
+
+jobs:
+  run-csr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Ambil Kode Repositori
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Library Python
+        run: |
+          python -m pip install --upgrade pip
+          pip install feedparser requests beautifulsoup4 google-genai
+
+      - name: Jalankan Radar CSR & Regulasi
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python bot_csr.py
+
+      - name: Simpan Memori & Profil Kebiasaan CSR
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          touch riwayat_csr.txt profil_csr_perusahaan.json
+          git add riwayat_csr.txt profil_csr_perusahaan.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update memori dan profil kebiasaan CSR" && git pull --rebase && git push)
