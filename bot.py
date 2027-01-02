@@ -15,6 +15,7 @@ FILE_RIWAYAT, FILE_KUOTA = "riwayat.txt", "kuota_harian.json"
 KODE_REFERRAL_BIONS = "I3AA0859"
 LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 
+MAX_BERITA_PER_SESI = 1
 MAX_VIDEO_PER_SESI = 1
 MAX_VIDEO_PER_HARI = 3
 
@@ -120,14 +121,18 @@ def proses_berita():
 
     print(f"[INFO KUOTA] Video terunggah hari ini ({tanggal_wib()}): {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
 
+    if video_hari_ini >= MAX_VIDEO_PER_HARI:
+        print("[INFO KUOTA] Target 3 video hari ini sudah tercapai. Sesi dilewati.")
+        return
+
     for url in RSS_FEEDS:
-        if video_sesi >= MAX_VIDEO_PER_SESI:
+        if berita_ok >= MAX_BERITA_PER_SESI or video_sesi >= MAX_VIDEO_PER_SESI:
             break
 
         umpan = feedparser.parse(url, agent="Mozilla/5.0")
         print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
         for entri in umpan.entries[:30]:
-            if video_sesi >= MAX_VIDEO_PER_SESI:
+            if berita_ok >= MAX_BERITA_PER_SESI or video_sesi >= MAX_VIDEO_PER_SESI:
                 break
 
             tautan = entri.link.strip()
@@ -143,7 +148,7 @@ def proses_berita():
                     print("Berita dilewati AI:", entri.title)
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
-                    time.sleep(3)
+                    time.sleep(5)
                     continue
 
                 data = json.loads(hasil)
@@ -172,15 +177,16 @@ def proses_berita():
                 if ok_tg:
                     berita_ok += 1
 
-                ok_yt = True
-                if not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI and os.path.exists("token_youtube.json"):
+                ok_yt = False
+                if not os.path.exists("token_youtube.json"):
+                    print("[PERINGATAN] File token_youtube.json tidak ditemukan! Video tidak dapat dirender.")
+                elif not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI:
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
                     kunci_gbr = data.get("kata_kunci_gambar") or data["judul"]
                     ringkasan = f"INTI BERITA: {data['terjemahan_jujur']}\nSAHAM TERDAMPAK: (+){pos} | (-){neg}"
                     hasil_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan, url_foto=foto, kata_kunci_gambar=kunci_gbr)
                     if hasil_yt == "LIMIT":
                         youtube_penuh = True
-                        ok_yt = False
                         simpan_kuota(MAX_VIDEO_PER_HARI)
                         print("[INFO KUOTA] Batas upload harian YouTube tercapai. Menghentikan render video untuk sesi ini.")
                     elif hasil_yt is True:
@@ -189,10 +195,8 @@ def proses_berita():
                         video_hari_ini += 1
                         simpan_kuota(video_hari_ini)
                         print(f"[INFO KUOTA] Kuota diperbarui: {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
-                    else:
-                        ok_yt = False
 
-                if ok_tg and ok_yt:
+                if ok_tg:
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
 
