@@ -12,29 +12,29 @@ ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
 FILE_RIWAYAT, FILE_KUOTA = "riwayat.txt", "kuota_harian.json"
 
 # Kode Referral BIONS (Aman, hanya memakai Customer ID)
-KODE_REFERRAL_BIONS = "23AA88059"
+KODE_REFERRAL_BIONS = "I3AA0859"
 LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 
 MAX_VIDEO_PER_SESI = 1
 MAX_VIDEO_PER_HARI = 3
 
-DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"]
+DAFTAR_MODEL_GEMINI = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
 
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
-    "".join(["https://", "www.kontan.co.id", "/rss"]),
+    "".join(["https://", "investasi.kontan.co.id", "/rss"]),
     "".join(["https://", "antaranews.com", "/rss/ekonomi.xml"])
 ]
 
 SYSTEM_PROMPT = """
 PERAN & GAYA BERPIKIR
-Kamu adalah analis pasar modal yang bercerita dengan gaya lisan santai, akrab (memakai kata "kamu"), padat, dan langsung ke dampak uang seperti kreator video Shorts populer.
+Kamu adalah analis pasar modal yang bercerita dengan gaya lisan santai, akrab (memakai kata "kamu"), padat, dan langsung ke inti masalah. Hindari bahasa kaku, klise, atau bertele-tele.
 
 PRINSIP ANALISIS WAJIB:
-1. BONGKAR BAHASA DIPLOMATIS: Terjemahkan bahasa resmi perusahaan menjadi fakta praktis yang langsung berdampak ke kantong investor ritel.
+1. BONGKAR BAHASA DIPLOMATIS: Terjemahkan bahasa resmi perusahaan menjadi fakta praktis yang langsung berdampak ke kantong investor.
 2. IKUTI ALIRAN UANG: Jelaskan dengan jernih siapa yang benar-benar diuntungkan secara arus kas dan siapa yang dirugikan.
 3. DETEKSI JEBAKAN RITEL: Beri peringatan tegas jika ada potensi dilusi saham atau risiko tersembunyi.
-4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan, rencana akuisisi/merger, dividen, kontrak besar, atau kebijakan suku bunga/ekonomi wajib dianalisis.
+4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan, rencana akuisisi/merger, dividen, kontrak baru, atau suspensi BEI.
 5. SARING KEBISINGAN: Jika berita hanya seremonial atau prediksi IHSG harian biasa, balas tepat satu kata: LEWATI
 
 Jika berita lolos, balas HANYA dalam format JSON valid berikut (tanpa teks tambahan):
@@ -47,7 +47,7 @@ Jika berita lolos, balas HANYA dalam format JSON valid berikut (tanpa teks tamba
   "negatif_saham": ["KODE3", "KODE4"],
   "mekanisme_keuangan": "Penjelasan ringkas dan mengalir tentang dampaknya ke kinerja keuangan emiten.",
   "kata_kunci_gambar": "Nama tokoh publik utama, nama lengkap perusahaan, atau lembaga yang dibahas",
-  "naskah_video": "Naskah narasi lisan 75-90 kata (durasi 30-38 detik) dengan pola: (1) HOOK masalah/angka mengejutkan di kalimat pertama, (2) AGITASI risiko/dampak langsung ke portofolio kamu, (3) SOLUSI/MEKANISME aliran uang secara logis, (4) CTA pertanyaan pilihan ganda di akhir seperti 'Menurut kamu saham ini layak koleksi atau skip dulu? Tulis di komentar'. Gunakan bahasa lisan sehari-hari yang mengalir tanpa tanda baca rumit."
+  "naskah_video": "Naskah narasi lisan 75-90 kata (durasi 30-35 detik) dengan pola: (1) HOOK masalah/angka mengejutkan, (2) FAKTA dampak ke perusahaan/investor, (3) RISIKO jebakan ritel, (4) PENUTUP kalimat tanya pancing diskusi. Tulis mengalir tanpa label bagian."
 }
 """
 
@@ -82,9 +82,9 @@ def simpan_riwayat(tautan):
 def ambil_artikel(url):
     try:
         res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
-        sup = BeautifulSoup(res.text, "html.parser")
-        paragraf = [p.get_text().strip() for p in sup.find_all("p") if len(p.get_text().strip()) > 40]
-        og_img = sup.find("meta", property="og:image")
+        soup = BeautifulSoup(res.text, "html.parser")
+        paragraf = [p.get_text().strip() for p in soup.find_all("p") if len(p.get_text().strip()) > 40]
+        og_img = soup.find("meta", property="og:image")
         foto = og_img["content"].strip() if og_img and og_img.get("content") else ""
         return "\n".join(paragraf[:8]), foto
     except Exception:
@@ -124,9 +124,9 @@ def proses_berita():
         if video_sesi >= MAX_VIDEO_PER_SESI:
             break
 
-        umpan = feedparser.parse(url)
+        umpan = feedparser.parse(url, agent="Mozilla/5.0")
         print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
-        for entri in umpan.entries[:10]:
+        for entri in umpan.entries[:30]:
             if video_sesi >= MAX_VIDEO_PER_SESI:
                 break
 
@@ -152,13 +152,13 @@ def proses_berita():
 
                 catatan_bions = (
                     f"\n---\n"
-                    f"Mulai Investasi Saham Resmi (BUMN - OJK):\n"
+                    f"Mulai Investasi Saham Resmi (BUMN - OJK)\n"
                     f"Daftar akun BIONS by BNI Sekuritas di {LINK_DAFTAR_BIONS}\n"
                     f"Gunakan Kode Referral: {KODE_REFERRAL_BIONS}"
                 )
 
                 pesan = (
-                    f"BEDAH INTELIJEN PASAR BEI:\n{data['judul']}\n\n"
+                    f"BEDAH INTELIJEN PASAR BEI\n\n{data['judul']}\n\n"
                     f"Terjemahan Jujur:\n{data['terjemahan_jujur']}\n\n"
                     f"Siapa yang Untung:\n{data['siapa_diuntungkan']}\n\n"
                     f"Jebakan / Waspada Ritel:\n{data['jebakan_ritel']}\n\n"
@@ -173,7 +173,7 @@ def proses_berita():
                     berita_ok += 1
 
                 ok_yt = True
-                if not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI and os.environ.get("YOUTUBE_REFRESH_TOKEN"):
+                if not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI and os.path.exists("token_youtube.json"):
                     naskah = data.get("naskah_video") or data["terjemahan_jujur"]
                     kunci_gbr = data.get("kata_kunci_gambar") or data["judul"]
                     ringkasan = f"INTI BERITA: {data['terjemahan_jujur']}\nSAHAM TERDAMPAK: (+){pos} | (-){neg}"
@@ -195,18 +195,16 @@ def proses_berita():
                 if ok_tg and ok_yt:
                     simpan_riwayat(tautan)
                     riwayat.add(tautan)
-                    if video_sesi >= MAX_VIDEO_PER_SESI:
-                        print("[INFO] 1 video berhasil terunggah pada sesi ini. Mengakhiri sesi lebih cepat untuk hemat kuota.")
-                        break
-                else:
-                    print(f"[INFO] Tautan ditahan untuk dicoba ulang nanti: {tautan}")
-                time.sleep(3)
+
+                time.sleep(5)
             except Exception as e:
-                print(f"Kesalahan memproses '{entri.title}': {e}")
-                time.sleep(3)
+                print("Gagal memproses:", e)
+                time.sleep(5)
 
     if berita_ok == 0:
         print("Selesai: Tidak ada berita baru yang lolos filter pada sesi ini.")
+    else:
+        print(f"Selesai: Berhasil memproses {berita_ok} berita dan {video_sesi} video.")
 
 if __name__ == "__main__":
     proses_berita()
