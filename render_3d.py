@@ -96,7 +96,6 @@ for i in range(jumlah_pilar):
     pilar.scale = (0.42, 0.42, tinggi_awal)
     pilar.data.materials.append(mat_batang)
 
-    # Animasi naik-turun halus sepanjang durasi video
     for f in range(1, total_frames + 1, 12):
         fase = (f / total_frames) * math.pi * 2.0 + i * 0.55
         tinggi_baru = 3.2 + math.sin(fase) * 2.2
