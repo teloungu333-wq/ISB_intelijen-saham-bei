@@ -29,7 +29,7 @@ RSS_FEEDS = [
 
 SYSTEM_PROMPT = """
 PERAN & GAYA BERPIKIR
-Kamu adalah analis pasar modal yang bercerita dengan gaya lisan santai, akrab (memakai kata "kamu"), padat, dan langsung ke inti masalah. Hindari bahasa kaku, klise, atau bertele-tele.
+Kamu adalah analis pasar modal yang bercerita dengan gaya lisan santai, ceria, cerdas, akrab (memakai kata "kamu"), padat, dan langsung ke inti masalah. Hindari bahasa kaku, klise, atau bertele-tele.
 
 PRINSIP ANALISIS WAJIB:
 1. BONGKAR BAHASA DIPLOMATIS: Terjemahkan bahasa resmi perusahaan menjadi fakta praktis yang langsung berdampak ke kantong investor.
@@ -48,7 +48,7 @@ Jika berita lolos, balas HANYA dalam format JSON valid berikut (tanpa teks tamba
   "negatif_saham": ["KODE3", "KODE4"],
   "mekanisme_keuangan": "Penjelasan ringkas dan mengalir tentang dampaknya ke kinerja keuangan emiten.",
   "kata_kunci_gambar": "Nama tokoh publik utama, nama lengkap perusahaan, atau lembaga yang dibahas",
-  "naskah_video": "Naskah narasi lisan 75-90 kata (durasi 30-35 detik) dengan pola: (1) HOOK masalah/angka mengejutkan, (2) FAKTA dampak ke perusahaan/investor, (3) RISIKO jebakan ritel, (4) PENUTUP kalimat tanya pancing diskusi. Tulis mengalir tanpa label bagian."
+  "naskah_video": "Naskah narasi lisan ceria, cerdas, dan ekspresif sepanjang 110-130 kata (durasi sekitar 45-55 detik) dengan tanda baca hidup (koma, tanda tanya, tanda seru ringan) dan pola: (1) HOOK masalah atau angka mengejutkan, (2) FAKTA mekanisme keuangan dan dampaknya ke perusahaan/investor, (3) RISIKO jebakan ritel yang perlu diwaspadai, (4) PENUTUP kalimat tanya pancing diskusi. Tulis mengalir tanpa label bagian."
 }
 """
 
@@ -74,7 +74,7 @@ def info_pembuka_suara(tautan):
     else:
         sumber = "media pasar modal"
 
-    return f"Update pasar hari ini, {tgl_indo}, dikutip dari {sumber}."
+    return f"Update pasar hari ini, {tgl_indo}, dikutip dari {sumber}!"
 
 def muat_kuota():
     if os.path.exists(FILE_KUOTA):
