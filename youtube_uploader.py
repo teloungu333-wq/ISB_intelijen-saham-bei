@@ -1,288 +1,218 @@
-import os, re, io, math, asyncio, textwrap, requests, subprocess
-import numpy as np
-import edge_tts
-from pydub import AudioSegment
-from pydub.silence import split_on_silence
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
-from moviepy import VideoClip, VideoFileClip, AudioFileClip
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
+import os, time, json
+from datetime import datetime, timezone, timedelta
+import feedparser, requests
+from bs4 import BeautifulSoup
+from google import genai
+from google.genai import types
+from youtube_uploader import buat_dan_unggah_shorts
 
-async def buat_audio(teks, file_audio="narasi.mp3"):
-    file_mentah = "narasi_mentah.mp3"
-    for i in range(3):
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+TOKEN_TELEGRAM = os.environ["TELEGRAM_TOKEN"].strip()
+ID_CHAT = os.environ["TELEGRAM_CHAT_ID"].strip()
+FILE_RIWAYAT, FILE_KUOTA = "riwayat.txt", "kuota_harian.json"
+
+# Kode Referral BIONS (Aman, hanya memakai Customer ID)
+KODE_REFERRAL_BIONS = "23AA88059"
+LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
+
+MAX_BERITA_PER_SESI = 1
+MAX_VIDEO_PER_SESI = 1
+MAX_VIDEO_PER_HARI = 3
+
+DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"]
+
+RSS_FEEDS = [
+    "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
+    "".join(["https://", "investasi.kontan.co.id", "/rss"]),
+    "".join(["https://", "antaranews.com", "/rss/ekonomi.xml"])
+]
+
+SYSTEM_PROMPT = """
+PERAN & GAYA BERPIKIR
+Kamu adalah analis pasar modal yang bercerita dengan gaya lisan santai, akrab (memakai kata "kamu"), padat, dan langsung ke inti masalah. Hindari bahasa kaku, klise, atau bertele-tele.
+
+PRINSIP ANALISIS WAJIB:
+1. BONGKAR BAHASA DIPLOMATIS: Terjemahkan bahasa resmi perusahaan menjadi fakta praktis yang langsung berdampak ke kantong investor.
+2. IKUTI ALIRAN UANG: Jelaskan dengan jernih siapa yang benar-benar diuntungkan secara arus kas dan siapa yang dirugikan.
+3. DETEKSI JEBAKAN RITEL: Beri peringatan tegas jika ada potensi dilusi saham atau risiko tersembunyi.
+4. WAJIB LOLOSKAN (JANGAN DI-SKIP): Setiap berita tentang laporan keuangan, rencana akuisisi/merger, dividen, kontrak baru, atau suspensi BEI.
+5. SARING KEBISINGAN: Jika berita hanya seremonial atau prediksi IHSG harian biasa, balas tepat satu kata: LEWATI
+
+Jika berita lolos, balas HANYA dalam format JSON valid berikut (tanpa teks tambahan):
+{
+  "judul": "Judul tajam yang memancing rasa penasaran (maksimal 9 kata)",
+  "terjemahan_jujur": "Penjelasan santai namun tajam dalam 2 kalimat pendek tentang inti sebenarnya di balik berita ini.",
+  "siapa_diuntungkan": "Pihak atau sektor yang paling diuntungkan dari kejadian ini.",
+  "jebakan_ritel": "Hal krusial yang harus diwaspadai investor ritel agar tidak salah langkah.",
+  "positif_saham": ["KODE1", "KODE2"],
+  "negatif_saham": ["KODE3", "KODE4"],
+  "mekanisme_keuangan": "Penjelasan ringkas dan mengalir tentang dampaknya ke kinerja keuangan emiten.",
+  "kata_kunci_gambar": "Nama tokoh publik utama, nama lengkap perusahaan, atau lembaga yang dibahas",
+  "naskah_video": "Naskah narasi lisan 75-90 kata (durasi 30-35 detik) dengan pola: (1) HOOK masalah/angka mengejutkan, (2) FAKTA dampak ke perusahaan/investor, (3) RISIKO jebakan ritel, (4) PENUTUP kalimat tanya pancing diskusi. Tulis mengalir tanpa label bagian."
+}
+"""
+
+def tanggal_wib():
+    return datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
+
+def muat_kuota():
+    if os.path.exists(FILE_KUOTA):
         try:
-            await edge_tts.Communicate(teks, "id-ID-ArdiNeural", rate="+6%", pitch="+1Hz").save(file_mentah)
-            suara = AudioSegment.from_mp3(file_mentah)
-            potongan = split_on_silence(
-                suara,
-                min_silence_len=380,
-                silence_thresh=suara.dBFS - 18,
-                keep_silence=120
+            with open(FILE_KUOTA, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                if d.get("tanggal") == tanggal_wib():
+                    return int(d.get("jumlah", 0))
+        except Exception:
+            pass
+    return 0
+
+def simpan_kuota(jumlah):
+    with open(FILE_KUOTA, "w", encoding="utf-8") as f:
+        json.dump({"tanggal": tanggal_wib(), "jumlah": int(jumlah)}, f)
+
+def muat_riwayat():
+    if os.path.exists(FILE_RIWAYAT):
+        with open(FILE_RIWAYAT, "r", encoding="utf-8") as f:
+            return set(f.read().splitlines())
+    return set()
+
+def simpan_riwayat(tautan):
+    with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
+        f.write(tautan + "\n")
+
+def ambil_artikel(url):
+    try:
+        res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+        soup = BeautifulSoup(res.text, "html.parser")
+        paragraf = [p.get_text().strip() for p in soup.find_all("p") if len(p.get_text().strip()) > 40]
+        og_img = soup.find("meta", property="og:image")
+        foto = og_img["content"].strip() if og_img and og_img.get("content") else ""
+        return "\n".join(paragraf[:8]), foto
+    except Exception:
+        return "", ""
+
+def analisis_ai(konten):
+    err = None
+    for m in DAFTAR_MODEL_GEMINI:
+        try:
+            r = client.models.generate_content(
+                model=m,
+                contents=konten,
+                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.35)
             )
-            if potongan:
-                suara_padat = AudioSegment.empty()
-                for seg in potongan:
-                    suara_padat += seg
-                suara_padat.export(file_audio, format="mp3")
-            else:
-                suara.export(file_audio, format="mp3")
-
-            if os.path.exists(file_mentah):
-                os.remove(file_mentah)
-            return
+            return r.text
         except Exception as e:
-            if i == 2:
-                if os.path.exists(file_mentah):
-                    os.rename(file_mentah, file_audio)
-                    return
-                raise e
-            await asyncio.sleep(2)
+            print(f"[INFO] Model {m} gagal ({e}), beralih...")
+            err = e
+            time.sleep(2)
+    raise Exception(f"Semua model gagal: {err}")
 
-def muat_font(ukuran, tebal=False):
-    p = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if tebal else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    try:
-        return ImageFont.truetype(p, ukuran)
-    except Exception:
-        return ImageFont.load_default()
+def kirim_telegram(pesan):
+    url = "".join(["https://", "api.telegram.org", f"/bot{TOKEN_TELEGRAM}/sendMessage"])
+    res = requests.post(url, json={"chat_id": ID_CHAT, "text": pesan, "disable_web_page_preview": True})
+    print("Status Telegram:", res.status_code)
+    return res.status_code == 200
 
-def cari_gambar_wikimedia(kata_kunci):
-    try:
-        url = "".join(["https://", "commons.wikimedia.org", "/w/api.php"])
-        params = {"action": "query", "generator": "search", "gsrsearch": f"filetype:bitmap {kata_kunci}", "gsrnamespace": 6, "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 800, "format": "json"}
-        headers = {"User-Agent": "RadarBursaIDBot/1.0"}
-        pages = requests.get(url, params=params, headers=headers, timeout=6).json().get("query", {}).get("pages", {})
-        for pg in pages.values():
-            t_url = pg.get("imageinfo", [{}])[0].get("thumburl") or pg.get("imageinfo", [{}])[0].get("url")
-            if t_url and any(ext in t_url.lower() for ext in [".jpg", ".jpeg", ".png"]):
-                r = requests.get(t_url, headers=headers, timeout=8)
-                if r.status_code == 200:
-                    return Image.open(io.BytesIO(r.content)).convert("RGB")
-    except Exception:
-        pass
-    return None
+def proses_berita():
+    riwayat = muat_riwayat()
+    video_hari_ini = muat_kuota()
+    berita_ok, video_sesi = 0, 0
+    youtube_penuh = False
 
-def unduh_gambar_url(url_foto):
-    if not url_foto:
-        return None
-    try:
-        r = requests.get(url_foto, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
-        if r.status_code == 200:
-            return Image.open(io.BytesIO(r.content)).convert("RGB")
-    except Exception:
-        pass
-    return None
+    print(f"[INFO KUOTA] Video terunggah hari ini ({tanggal_wib()}): {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
 
-def tempel_foto_proporsional(kanvas, foto, kotak, skala=1.0, fokus_atas=True):
-    if foto is None:
+    if video_hari_ini >= MAX_VIDEO_PER_HARI:
+        print("[INFO KUOTA] Kuota 3 video hari ini sudah penuh. Sesi dilewati agar hemat resource.")
         return
-    x1, y1, x2, y2 = kotak
-    wt, ht = x2 - x1, y2 - y1
 
-    bg_blur = ImageOps.fit(foto, (wt, ht), method=Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=14))
-    bg_blur = Image.eval(bg_blur, lambda p: int(p * 0.55))
+    for url in RSS_FEEDS:
+        if berita_ok >= MAX_BERITA_PER_SESI or video_sesi >= MAX_VIDEO_PER_SESI:
+            break
 
-    wz, hz = int(wt * skala), int(ht * skala)
-    titik_fokus = (0.5, 0.30) if fokus_atas else (0.5, 0.5)
-    fr = ImageOps.fit(foto, (wz, hz), method=Image.Resampling.LANCZOS, centering=titik_fokus)
-    ff = fr.crop(((wz - wt) // 2, (hz - ht) // 2, (wz + wt) // 2, (hz + ht) // 2))
+        umpan = feedparser.parse(url, agent="Mozilla/5.0")
+        print(f"Mengecek {url}: ditemukan {len(umpan.entries)} berita")
+        for entri in umpan.entries[:30]:
+            if berita_ok >= MAX_BERITA_PER_SESI or video_sesi >= MAX_VIDEO_PER_SESI:
+                break
 
-    mask = Image.new("L", (wt, ht), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (wt, ht)], radius=20, fill=255)
-    kanvas.paste(bg_blur, (x1, y1), mask)
-    kanvas.paste(ff, (x1, y1), mask)
+            tautan = entri.link.strip()
+            if tautan in riwayat:
+                continue
 
-def render_latar_3d(durasi, sentimen, file_bg_3d="bg_3d.mp4"):
-    try:
-        if os.path.exists(file_bg_3d):
-            os.remove(file_bg_3d)
-        cmd = ["blender", "--background", "--python", "render_3d.py", "--", str(durasi), sentimen, file_bg_3d]
-        subprocess.run(cmd, check=True, timeout=180)
-        if os.path.exists(file_bg_3d):
-            return VideoFileClip(file_bg_3d)
-    except Exception as e:
-        print(f"[INFO] Render 3D dilewati, beralih ke latar cadangan: {e}")
-    return None
+            isi, foto = ambil_artikel(tautan)
+            konten = f"Judul: {entri.title}\nRingkasan: {entri.get('summary', '')}\nIsi Berita:\n{isi}"
 
-def buat_dan_unggah_shorts(judul, naskah_video, ringkasan_layar, url_foto="", kata_kunci_gambar=""):
-    file_audio, file_video, file_bg_3d = "narasi.mp3", "shorts_bursa.mp4", "bg_3d.mp4"
-    clip_3d = None
-    try:
-        asyncio.run(buat_audio(naskah_video, file_audio))
-        audio = AudioFileClip(file_audio)
-        durasi = min(audio.duration + 0.5, 58.0)
-
-        ps = re.search(r"\(\+\)\s*([^\|\n]+)", ringkasan_layar)
-        ng = re.search(r"\(-\)\s*([^\|\n]+)", ringkasan_layar)
-        s_pos = ps.group(1).strip() if ps else "-"
-        s_neg = ng.group(1).strip() if ng else "-"
-        sentimen_3d = "positif" if s_pos != "-" and s_neg == "-" else ("negatif" if s_neg != "-" and s_pos == "-" else "netral")
-
-        clip_3d = render_latar_3d(durasi, sentimen_3d, file_bg_3d)
-
-        img_berita = unduh_gambar_url(url_foto)
-        img_wiki = cari_gambar_wikimedia(kata_kunci_gambar or judul)
-        img_slide_1 = img_berita if img_berita is not None else img_wiki
-
-        fps = 24
-        amp = []
-        for f in range(int(durasi * fps) + 2):
-            ts = min(f / fps, audio.duration - 0.05)
             try:
-                seg = audio.subclipped(max(0, ts), min(audio.duration, ts + 0.04)).to_soundarray(fps=22050)
-                rms = float(np.sqrt(np.mean(seg ** 2))) if len(seg) > 0 else 0.0
-            except Exception:
-                rms = 0.05
-            amp.append(min(rms * 6.5, 1.0))
+                hasil = analisis_ai(konten).strip().replace("```json", "").replace("```", "").strip()
+                if "LEWATI" in hasil:
+                    print("Berita dilewati AI:", entri.title)
+                    simpan_riwayat(tautan)
+                    riwayat.add(tautan)
+                    time.sleep(5)
+                    continue
 
-        lebar, tinggi = 1080, 1920
-        f_tag, f_babak = muat_font(26, True), muat_font(22, True)
-        f_jdl, f_isi = muat_font(37, True), muat_font(32, False)
-        f_shm, f_sub, f_disc = muat_font(38, True), muat_font(48, True), muat_font(21, False)
+                data = json.loads(hasil)
+                pos_l, neg_l = data.get("positif_saham", []), data.get("negatif_saham", [])
+                pos, neg = ", ".join(pos_l) or "-", ", ".join(neg_l) or "-"
 
-        inti = ringkasan_layar.split("SAHAM TERDAMPAK:")[0].replace("INTI BERITA:", "").strip()
-        b_jdl = textwrap.wrap(judul.upper(), width=33)[:3]
-        b_isi = textwrap.wrap(inti, width=38)[:6]
+                catatan_bions = (
+                    f"\n---\n"
+                    f"Mulai Investasi Saham Resmi (BUMN - OJK)\n"
+                    f"Daftar akun BIONS by BNI Sekuritas di {LINK_DAFTAR_BIONS}\n"
+                    f"Gunakan Kode Referral: {KODE_REFERRAL_BIONS}"
+                )
 
-        kata_list = naskah_video.split()
-        grup_sub = [kata_list[i:i+3] for i in range(0, len(kata_list), 3)]
-        dur_grup = durasi / max(len(grup_sub), 1)
+                pesan = (
+                    f"BEDAH INTELIJEN PASAR BEI\n\n{data['judul']}\n\n"
+                    f"Terjemahan Jujur:\n{data['terjemahan_jujur']}\n\n"
+                    f"Siapa yang Untung:\n{data['siapa_diuntungkan']}\n\n"
+                    f"Jebakan / Waspada Ritel:\n{data['jebakan_ritel']}\n\n"
+                    f"Berpotensi Positif: {pos}\nBerpotensi Negatif: {neg}\n\n"
+                    f"Mekanisme Keuangan:\n{data['mekanisme_keuangan']}\n\n"
+                    f"Baca Berita Asli: {tautan}"
+                    f"{catatan_bions}"
+                )
 
-        t1, t2 = durasi * 0.35, durasi * 0.70
+                ok_tg = kirim_telegram(pesan)
+                if ok_tg:
+                    berita_ok += 1
 
-        def render_frame(t):
-            if clip_3d is not None:
-                ts_3d = min(t, max(0, clip_3d.duration - 0.05))
-                frame_3d = clip_3d.get_frame(ts_3d)
-                img = Image.fromarray(frame_3d).resize((lebar, tinggi), Image.Resampling.BILINEAR).convert("RGBA")
-                overlay = Image.new("RGBA", (lebar, tinggi), (8, 12, 24, 55))
-                img = Image.alpha_composite(img, overlay)
-            else:
-                img = Image.new("RGBA", (lebar, tinggi), (9, 14, 26, 255))
-
-            d = ImageDraw.Draw(img)
-
-            d.rectangle([(0, 0), (lebar, 12)], fill=(20, 30, 52, 220))
-            d.rectangle([(0, 0), (int((t / durasi) * lebar), 12)], fill=(0, 240, 180, 255))
-
-            lk = 50
-            rk = lebar - 50
-
-            # 1. HEADER SIMETRIS DI TENGAH ATAS
-            a_dot = (255, 65, 85, 255) if int(t * 2.5) % 2 == 0 else (150, 35, 45, 255)
-            d.ellipse([(lk, 435), (lk + 20, 455)], fill=a_dot)
-            d.text((lk + 32, 430), "RADAR BURSA ID  |  3D INTELIJEN PASAR", font=f_tag, fill=(0, 235, 175, 255))
-
-            slide = 1 if t < t1 else (2 if t < t2 else 3)
-            for idx in (1, 2, 3):
-                d.rounded_rectangle([(lk + (idx - 1) * 36, 474), (lk + 26 + (idx - 1) * 36, 483)], 4, fill=(0, 230, 175, 255) if idx == slide else (60, 80, 110, 200))
-
-            # 2. KARTU BERITA SIMETRIS DI TENGAH LAYAR
-            d.rounded_rectangle([(lk, 502), (rk, 1010)], 24, fill=(12, 20, 38, 220), outline=(45, 95, 165, 230), width=3)
-
-            if slide == 1:
-                if img_slide_1:
-                    tempel_foto_proporsional(img, img_slide_1, (lk + 18, 518, rk - 18, 795), 1.0 + (t / max(t1, 0.1)) * 0.08, True)
-                    lbl = (kata_kunci_gambar or "SOROTAN PASAR").upper()[:28]
-                    lebar_lbl = min((rk - lk) - 60, 32 + len(lbl) * 14)
-                    d.rounded_rectangle([(lk + 32, 742), (lk + 32 + lebar_lbl, 780)], 8, fill=(10, 18, 30, 235))
-                    d.text((lk + 44, 747), lbl, font=f_babak, fill=(0, 235, 175, 255))
-                    yp = 815
-                else:
-                    yp = 555
-                for b in b_jdl:
-                    d.text((lk + 22, yp), b, font=f_jdl, fill=(240, 248, 255, 255))
-                    yp += 50
-            elif slide == 2:
-                d.rounded_rectangle([(lk + 22, 524), (lk + 345, 568)], 10, fill=(0, 210, 155, 255))
-                d.text((lk + 38, 532), "FAKTA & ALIRAN UANG", font=f_babak, fill=(12, 18, 30, 255))
-                yi = 592
-                for b in b_isi:
-                    d.text((lk + 22, yi), b, font=f_isi, fill=(230, 242, 255, 255))
-                    yi += 46
-            else:
-                d.rounded_rectangle([(lk + 22, 524), (lk + 355, 568)], 10, fill=(90, 175, 255, 255))
-                d.text((lk + 38, 532), "RADAR EMITEN TERKAIT", font=f_babak, fill=(12, 18, 30, 255))
-
-                d.rounded_rectangle([(lk + 22, 592), (rk - 22, 765)], 18, fill=(14, 72, 56, 225), outline=(0, 210, 170, 255), width=2)
-                d.text((lk + 44, 612), "BERPOTENSI POSITIF", font=f_babak, fill=(130, 255, 215, 255))
-                d.text((lk + 44, 662), s_pos[:26], font=f_shm, fill=(255, 255, 255, 255))
-
-                d.rounded_rectangle([(lk + 22, 785), (rk - 22, 958)], 18, fill=(92, 28, 38, 225), outline=(255, 110, 125, 255), width=2)
-                d.text((lk + 44, 805), "WASPADA / TERTEKAN", font=f_babak, fill=(255, 175, 185, 255))
-                d.text((lk + 44, 855), s_neg[:26], font=f_shm, fill=(255, 255, 255, 255))
-
-            # 3. SUBTITLE DINAMIS SIMETRIS
-            if grup_sub:
-                gi = min(int(t / dur_grup), len(grup_sub) - 1)
-                gs = grup_sub[gi]
-                ka = min(int(((t - gi * dur_grup) / max(dur_grup, 0.01)) * len(gs)), len(gs) - 1)
-
-                d.rounded_rectangle([(lk, 1030), (rk, 1160)], 22, fill=(10, 15, 28, 225), outline=(0, 220, 170, 190), width=2)
-
-                tw = sum(d.textbbox((0, 0), k + " ", font=f_sub)[2] for k in gs)
-                xk = max(lk + 16, lk + ((rk - lk) - tw) // 2)
-                yk = 1068
-                for il, kt in enumerate(gs):
-                    wk = d.textbbox((0, 0), kt + " ", font=f_sub)[2]
-                    if il == ka:
-                        d.rounded_rectangle([(xk - 8, yk - 6), (xk + wk - 4, yk + 56)], 12, fill=(0, 235, 175, 255))
-                        d.text((xk, yk), kt, font=f_sub, fill=(10, 18, 30, 255))
+                ok_yt = True
+                punya_token_yt = bool(os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip())
+                if not punya_token_yt:
+                    print("[PERINGATAN] Secret YOUTUBE_REFRESH_TOKEN kosong! Melewati unggah YouTube.")
+                elif not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI:
+                    naskah = data.get("naskah_video") or data["terjemahan_jujur"]
+                    kunci_gbr = data.get("kata_kunci_gambar") or data["judul"]
+                    ringkasan = f"INTI BERITA: {data['terjemahan_jujur']}\nSAHAM TERDAMPAK: (+){pos} | (-){neg}"
+                    hasil_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan, url_foto=foto, kata_kunci_gambar=kunci_gbr)
+                    if hasil_yt == "LIMIT":
+                        youtube_penuh = True
+                        ok_yt = False
+                        simpan_kuota(MAX_VIDEO_PER_HARI)
+                        print("[INFO KUOTA] Batas upload harian YouTube tercapai. Menghentikan render video untuk sesi ini.")
+                    elif hasil_yt is True:
+                        ok_yt = True
+                        video_sesi += 1
+                        video_hari_ini += 1
+                        simpan_kuota(video_hari_ini)
+                        print(f"[INFO KUOTA] Kuota diperbarui: {video_hari_ini}/{MAX_VIDEO_PER_HARI}")
                     else:
-                        d.text((xk, yk), kt, font=f_sub, fill=(245, 250, 255, 255))
-                    xk += wk
+                        ok_yt = False
 
-            # 4. EQUALIZER AUDIO SIMETRIS
-            lv = amp[min(int(t * fps), len(amp) - 1)]
-            total_bar = 22
-            lebar_eq = total_bar * 38
-            start_eq = (lebar - lebar_eq) // 2
-            for b in range(total_bar):
-                bx = start_eq + b * 38
-                tb = int(8 + lv * abs(math.sin(b * 0.45 + t * 10)) * 36)
-                d.rounded_rectangle([(bx, 1198 - tb // 2), (bx + 22, 1198 + tb // 2)], 6, fill=(0, 230, 175, 255))
+                if ok_tg and ok_yt:
+                    simpan_riwayat(tautan)
+                    riwayat.add(tautan)
 
-            # 5. DISCLAIMER SIMETRIS
-            d.rounded_rectangle([(lk, 1238), (rk, 1325)], 14, fill=(18, 28, 48, 215))
-            yd = 1250
-            for bd in textwrap.wrap("DISCLAIMER: Konten ini bersifat edukasi & analisis pasar modal, bukan ajakan jual/beli saham.", width=56):
-                d.text((lk + 18, yd), bd, font=f_disc, fill=(170, 190, 220, 255))
-                yd += 28
+                time.sleep(5)
+            except Exception as e:
+                print("Gagal memproses:", e)
+                time.sleep(5)
 
-            return np.array(img.convert("RGB"))
+    if berita_ok == 0:
+        print("Selesai: Tidak ada berita baru yang lolos filter pada sesi ini.")
+    else:
+        print(f"Selesai: Berhasil memproses {berita_ok} berita dan {video_sesi} video.")
 
-        vf = VideoClip(render_frame, duration=durasi).with_audio(audio)
-        vf.write_videofile(file_video, fps=fps, codec="libx264", audio_codec="aac", logger=None)
-        audio.close()
-        vf.close()
-        if clip_3d is not None:
-            clip_3d.close()
-
-        creds = Credentials(
-            token=None,
-            refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"].strip(),
-            token_uri="".join(["https://", "oauth2.", "googleapis.", "com/", "token"]),
-            client_id=os.environ["YOUTUBE_CLIENT_ID"].strip(),
-            client_secret=os.environ["YOUTUBE_CLIENT_SECRET"].strip(),
-        )
-        youtube = build("youtube", "v3", credentials=creds)
-        body = {
-            "snippet": {"title": f"{judul[:85]} #Shorts", "description": f"{judul}\n\n{ringkasan_layar}\n\nDisclaimer: Bukan ajakan jual/beli saham.", "categoryId": "25"},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}
-        }
-        res = youtube.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(file_video, chunksize=-1, resumable=True)).execute()
-        print(f"[SUKSES YOUTUBE SHORTS] Video 3D terunggah! ID: {res.get('id')}")
-        return True
-    except Exception as e:
-        pesan_err = str(e)
-        print(f"[GAGAL YOUTUBE SHORTS] Error: {pesan_err}")
-        if "uploadLimitExceeded" in pesan_err or "quotaExceeded" in pesan_err:
-            return "LIMIT"
-        return False
-    finally:
-        for f in (file_audio, file_video, file_bg_3d):
-            if os.path.exists(f):
-                os.remove(f)
-
-buat_dan_upload_shorts = buat_dan_unggah_shorts
+if __name__ == "__main__":
+    proses_berita()
