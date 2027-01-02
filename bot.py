@@ -18,7 +18,7 @@ LINK_DAFTAR_BIONS = "".join(["https://", "register.bions.id"])
 MAX_VIDEO_PER_SESI = 1
 MAX_VIDEO_PER_HARI = 3
 
-DAFTAR_MODEL_GEMINI = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
+DAFTAR_MODEL_GEMINI = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash"]
 
 RSS_FEEDS = [
     "".join(["https://", "cnbcindonesia.com", "/market/rss"]),
