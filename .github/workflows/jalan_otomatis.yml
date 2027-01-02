@@ -16,7 +16,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
 
     steps:
       - name: Ambil Kode Repositori
@@ -27,10 +27,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Blender & FFmpeg untuk Visual 3D
+      - name: Install Blender 3D & FFmpeg Cepat
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender ffmpeg
+          sudo snap install blender --classic
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
 
       - name: Install Library Python
         run: |
