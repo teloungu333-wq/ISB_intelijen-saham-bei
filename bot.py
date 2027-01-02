@@ -52,8 +52,29 @@ Jika berita lolos, balas HANYA dalam format JSON valid berikut (tanpa teks tamba
 }
 """
 
+def waktu_wib():
+    return datetime.now(timezone(timedelta(hours=7)))
+
 def tanggal_wib():
-    return datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
+    return waktu_wib().strftime("%Y-%m-%d")
+
+def info_pembuka_suara(tautan):
+    sekarang = waktu_wib()
+    nama_hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"][sekarang.weekday()]
+    nama_bulan = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][sekarang.month]
+    tgl_indo = f"{nama_hari}, {sekarang.day} {nama_bulan} {sekarang.year}"
+
+    t = tautan.lower()
+    if "cnbcindonesia" in t:
+        sumber = "CNBC Indonesia"
+    elif "kontan" in t:
+        sumber = "Kontan"
+    elif "antaranews" in t:
+        sumber = "Antara News"
+    else:
+        sumber = "media pasar modal"
+
+    return f"Update pasar hari ini, {tgl_indo}, dikutip dari {sumber}."
 
 def muat_kuota():
     if os.path.exists(FILE_KUOTA):
@@ -182,7 +203,9 @@ def proses_berita():
                 if not punya_token_yt:
                     print("[PERINGATAN] Secret YOUTUBE_REFRESH_TOKEN kosong! Melewati unggah YouTube.")
                 elif not youtube_penuh and video_sesi < MAX_VIDEO_PER_SESI and video_hari_ini < MAX_VIDEO_PER_HARI:
-                    naskah = data.get("naskah_video") or data["terjemahan_jujur"]
+                    pembuka = info_pembuka_suara(tautan)
+                    isi_naskah = data.get("naskah_video") or data["terjemahan_jujur"]
+                    naskah = f"{pembuka} {isi_naskah}"
                     kunci_gbr = data.get("kata_kunci_gambar") or data["judul"]
                     ringkasan = f"INTI BERITA: {data['terjemahan_jujur']}\nSAHAM TERDAMPAK: (+){pos} | (-){neg}"
                     hasil_yt = buat_dan_unggah_shorts(data["judul"], naskah, ringkasan, url_foto=foto, kata_kunci_gambar=kunci_gbr)
